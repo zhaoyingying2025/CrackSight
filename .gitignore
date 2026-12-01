@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Runtime artifacts
+uploads/
+results/
+reports/
+logs/
+runs/
+*.cache
+
+# Local datasets and sample media
+data/
+test_samples/
+
+# Training, evaluation, and research materials (not part of the runtime release)
+benchmarks/
+scripts/
+tests/
+docs/
+cpr/
+patent_evidence/
+patent_evidence.zip
+evaluation_results/
+*.pt
+*.onnx
+*.engine
+*.docx
+PORTABLE_REPRODUCTION.md
+run_patent_reproduction.ps1
+setup_reproduction_env.ps1
+environment.yaml
+
+# Editors and operating systems
+.idea/
+.vscode/
+.workbuddy/
+*.swp
+Thumbs.db
+.DS_Store

@@ -1,0 +1,25 @@
+# Core inference
+torch>=2.0.0
+torchvision>=0.15.0
+ultralytics>=8.3.0
+
+# Optional local Qwen3-VL-2B inference
+transformers>=4.49.0
+qwen-vl-utils
+accelerate
+modelscope
+
+# Web service
+flask>=3.0.0
+flask-cors>=4.0.0
+
+# Image processing and measurement
+opencv-python>=4.5.0
+numpy>=1.24.0
+Pillow>=9.0.0
+scikit-image>=0.19.0
+scipy>=1.10.0
+
+# Configuration and HTTP utilities
+pyyaml>=6.0
+requests>=2.31.0

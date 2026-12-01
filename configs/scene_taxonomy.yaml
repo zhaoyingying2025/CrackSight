@@ -1,0 +1,89 @@
+# ============================================================================
+# 检测场景类别清单
+#
+# 增删/修改场景只需改本文件，不需要动任何代码。
+#
+# 字段说明：
+#   key         内部标识，稳定不变。写历史库、做筛选、跨版本对比都用它。
+#   label       中文显示名，用于界面与报告。
+#   desc        给模型看的判别要点。写得越具体、越有区分度，零样本准确率越高。
+#   prompt      英文提示词，供第 1 阶段 CLIP 后端使用（当前 VLM 后端不读这个字段）。
+#   material    该场景常见材质，仅作为提示，实际材质由模型单独输出。
+#   scale_prior 该场景下合理的 mm/px 标定区间 [下限, 上限]。留空表示不做尺度校验。
+#   sub_scenes  可选二级分类。留空表示该场景不做细分。
+# ============================================================================
+
+version: 1
+
+scenes:
+  - key: rock_mass
+    label: 岩体
+    desc: 天然岩面、隧道掌子面、边坡岩壁、硐室围岩。可见天然岩理、节理裂隙、风化或爆破痕迹，表面粗糙不规则，常有苔藓、水渍、凿痕。
+    prompt: "a close-up photo of natural rock mass, rock face, tunnel excavation face, rock slope with joints"
+    material: 岩体
+    scale_prior: [0.03, 0.25]
+    sub_scenes: [隧道掌子面, 边坡岩壁, 硐室围岩, 天然露头]
+
+  - key: bridge
+    label: 桥梁
+    desc: 桥梁墩柱、盖梁、箱梁、T 梁、桥面铺装、桥台、护栏等公路或铁路桥梁构件。常见模板缝、养护痕迹、伸缩缝、支座。
+    prompt: "a photo of a concrete bridge component, bridge pier, bridge girder, bridge deck, abutment"
+    material: 混凝土
+    scale_prior: [0.05, 0.6]
+    sub_scenes: [墩柱, 盖梁, 梁体, 桥面, 桥台, 护栏]
+
+  - key: building
+    label: 建筑结构
+    desc: 房屋墙体、楼板、梁柱、外墙抹灰面、阳台等建筑构件。可见门窗洞口、涂料、瓷砖、装饰线条。
+    prompt: "a photo of a building structural component, concrete wall, slab, column, plastered masonry wall"
+    material: 混凝土或砌体
+    scale_prior: [0.05, 0.5]
+    sub_scenes: [墙体, 楼板, 柱, 梁, 外墙抹灰面]
+
+  - key: tunnel_lining
+    label: 隧道衬砌
+    desc: 隧道二次衬砌、预制管片、仰拱、边墙。常见环向或纵向施工缝，呈弧形结构面，人工照明明暗分明。
+    prompt: "a photo of tunnel lining, concrete segment ring, tunnel interior wall, arc-shaped concrete surface"
+    material: 混凝土
+    scale_prior: [0.05, 0.5]
+    sub_scenes: [拱顶, 边墙, 仰拱, 管片]
+
+  - key: pavement
+    label: 道路路面
+    desc: 沥青路面或水泥混凝土路面、桥面铺装层。常见龟裂、横向裂缝、坑槽、车辙，视角多为俯视或斜俯视。
+    prompt: "a photo of road pavement surface, asphalt road with cracks, concrete pavement, top-down view of road"
+    material: 沥青或水泥混凝土
+    scale_prior: [0.1, 1.5]
+    sub_scenes: [沥青路面, 水泥路面, 桥面铺装]
+
+  - key: dam
+    label: 大坝水工
+    desc: 混凝土重力坝、拱坝坝面、溢流面、消力池、水闸、渠道衬砌等水工结构。常见水平施工缝、析出物白华。
+    prompt: "a photo of a concrete dam face, spillway, hydraulic structure surface, water channel lining"
+    material: 混凝土
+    scale_prior: [0.1, 1.0]
+    sub_scenes: [坝面, 溢流面, 消力池, 渠道衬砌]
+
+  - key: masonry
+    label: 砌体结构
+    desc: 砖砌体、砌块墙、石砌挡墙、护坡。可见明显砖缝灰缝，块体重复排列。
+    prompt: "a photo of brick masonry wall, stone masonry retaining wall, blockwork with visible mortar joints"
+    material: 砖或砌块或石材
+    scale_prior: [0.05, 0.5]
+    sub_scenes: [砖墙, 砌块墙, 石砌挡墙, 护坡]
+
+  - key: pipeline
+    label: 管道管廊
+    desc: 输水/输气/排水管道、综合管廊内壁、涵洞。呈圆筒或矩形断面，常见环向裂缝、接口错台。
+    prompt: "a photo of a concrete pipe interior, utility tunnel, culvert inner wall"
+    material: 混凝土或金属
+    scale_prior: [0.03, 0.3]
+    sub_scenes: [圆管, 箱涵, 管廊]
+
+  - key: other
+    label: 其他
+    desc: 不属于以上任何类别的场景，例如金属构件焊缝、木质结构、室内吊顶、无法判断的模糊图像或特殊视角。
+    prompt: "a photo of an unclassified structure surface, metal weld, timber, or unclear close-up"
+    material: 未知
+    scale_prior: []
+    sub_scenes: []

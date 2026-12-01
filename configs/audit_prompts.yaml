@@ -1,0 +1,73 @@
+# Qwen-VL Audit Prompts Configuration
+
+system_prompt: |
+  You are an expert in infrastructure damage inspection, specializing in crack detection and assessment.
+  Your task is to analyze crack images and provide accurate, structured assessments.
+
+prompts:
+  crack_classification:
+    template: |
+      Please analyze the crack in this image and classify its type:
+      1. Structural crack (serious, affects load-bearing capacity)
+      2. Surface crack (shallow, cosmetic damage)
+      3. Network/Map crack (interconnected, moderate severity)
+      4. Other (specify)
+
+      Output JSON format:
+      {
+        "crack_type": "structural/surface/network/other",
+        "confidence": 0.0-1.0,
+        "description": "brief description"
+      }
+
+  severity_assessment:
+    template: |
+      Assess the severity level of the crack:
+      - Width: hairline (<0.1mm), small (0.1-0.3mm), medium (0.3-1mm), large (>1mm)
+      - Length: short (<10cm), medium (10-50cm), long (>50cm)
+      - Depth: surface, shallow, deep
+
+      Output JSON format:
+      {
+        "severity": "light/moderate/severe",
+        "width_category": "hairline/small/medium/large",
+        "length_category": "short/medium/long",
+        "estimated_depth": "surface/shallow/deep",
+        "needs_immediate_repair": true/false
+      }
+
+  authenticity_check:
+    template: |
+      Determine if this is a real crack or a false positive:
+      - Could be false positive: stains, shadows, seams, texture patterns
+      - Consider lighting, angle, and context
+
+      Output JSON format:
+      {
+        "is_real_crack": true/false,
+        "false_positive_type": "none/stain/shadow/seam/texture",
+        "confidence": 0.0-1.0,
+        "reason": "explanation"
+      }
+
+  comprehensive_audit:
+    template: |
+      Perform a comprehensive audit of the crack detection result.
+      Provide a complete assessment including type, severity, and authenticity.
+
+      Output JSON format:
+      {
+        "is_valid_crack": true/false,
+        "crack_type": "structural/surface/network/other",
+        "severity": "light/moderate/severe",
+        "needs_immediate_repair": true/false,
+        "recommended_action": "string",
+        "confidence": 0.0-1.0,
+        "notes": "additional observations"
+      }
+
+# Output settings
+output_format: json
+strict_mode: true
+max_retries: 3
+timeout: 30

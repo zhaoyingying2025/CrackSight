@@ -1,0 +1,1792 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>裂隙智检 CrackSight · 智能裂隙检测系统</title>
+<script>
+/* 主题预置：在样式加载前应用，避免闪烁 */
+(function(){try{
+  var t=localStorage.getItem('cracksight-theme');
+  if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+  document.documentElement.setAttribute('data-theme',t)
+}catch(e){}})()
+</script>
+<link rel="stylesheet" href="/static/theme.css">
+<style>
+/* ===================== 布局骨架 ===================== */
+html{height:100%}
+
+/* ---------- Header ---------- */
+.header{
+  background:var(--bg-header);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--border);
+  padding:11px clamp(12px,3vw,30px);
+  display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:100;gap:16px
+}
+.header-home{display:flex;align-items:center;gap:12px;min-width:0;border-radius:var(--radius-sm)}
+.header-logo{
+  width:40px;height:40px;border-radius:11px;flex:none;
+  background:var(--bg-card);border:1px solid var(--border);
+  overflow:hidden;box-shadow:var(--shadow-xs)
+}
+.header-logo img{width:100%;height:100%;object-fit:cover;display:block}
+.header-brand{line-height:1.22;min-width:0}
+.header-title{font-size:1.12rem;font-weight:800;letter-spacing:-.3px;white-space:nowrap}
+.header-title em{font-style:normal;color:var(--accent)}
+.header-name{
+  font-family:var(--mono);font-size:.61rem;color:var(--text-muted);font-weight:600;
+  letter-spacing:.12em;margin-top:1px;text-transform:uppercase;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.header-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.chip{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:6px 11px;border-radius:9px;
+  background:var(--bg-card);border:1px solid var(--border);
+  font-size:.72rem;font-weight:600;color:var(--text-secondary);
+  white-space:nowrap
+}
+.chip .ico{font-size:.95rem;color:var(--text-muted)}
+.chip b{font-family:var(--mono);font-weight:600;color:var(--text-primary);font-size:.7rem}
+@media(max-width:1180px){.chip-hide-lg{display:none}}
+@media(max-width:920px){.chip-hide-md{display:none}}
+@media(max-width:760px){.header-name{display:none}.chip-hide-sm{display:none}}
+
+/* ---------- Layout ---------- */
+.main{
+  display:flex;flex-direction:column;gap:18px;width:100%;
+  padding:18px clamp(12px,3vw,30px) 36px;max-width:1600px;margin:0 auto
+}
+
+/* ---------- Panel ---------- */
+.panel{
+  background:var(--bg-card);border:1px solid var(--border);
+  border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow)
+}
+.panel-header{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 20px;border-bottom:1px solid var(--border);
+  background:linear-gradient(180deg,var(--bg-card-2),var(--bg-card));
+  font-size:.72rem;font-weight:700;color:var(--text-secondary);
+  text-transform:uppercase;letter-spacing:.08em
+}
+.panel-header .h-tag{display:inline-flex;align-items:center;gap:8px}
+.panel-header .h-ico{
+  width:24px;height:24px;border-radius:7px;flex:none;
+  background:var(--accent-soft);color:var(--accent);
+  display:inline-flex;align-items:center;justify-content:center;font-size:.9rem
+}
+.panel-header .badge-count{
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;
+  border-radius:20px;padding:1px 10px;font-size:.68rem;font-weight:700;font-family:var(--mono)
+}
+.panel-body{padding:16px 20px 20px}
+
+.mini-panel{background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius)}
+.mini-panel-title{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 13px;border-bottom:1px solid var(--border);
+  font-size:.68rem;font-weight:700;color:var(--text-muted);
+  text-transform:uppercase;letter-spacing:.06em
+}
+.mini-panel-title .t-left{display:inline-flex;align-items:center;gap:7px}
+
+/* ---------- Tabs ---------- */
+.tab-bar{
+  display:flex;gap:6px;background:var(--bg-card);
+  border:1px solid var(--border);border-radius:var(--radius-lg);
+  padding:6px;box-shadow:var(--shadow);
+  position:sticky;top:64px;z-index:50;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)
+}
+.tab-btn{
+  flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:11px 16px;font-size:.84rem;font-weight:650;
+  border:none;background:transparent;color:var(--text-secondary);
+  cursor:pointer;border-radius:10px;font-family:inherit;white-space:nowrap;
+  text-decoration:none;transition:all .2s var(--ease)
+}
+.tab-btn .ico{font-size:1.05rem}
+.tab-btn .t-key{
+  font-family:var(--mono);font-size:.6rem;font-weight:700;color:var(--text-muted);
+  border:1px solid var(--border);border-radius:5px;padding:1px 5px;letter-spacing:.05em
+}
+.tab-btn:hover:not(.active){color:var(--text-primary);background:var(--bg-card-2)}
+.tab-btn.active{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 4px 16px var(--accent-glow)}
+.tab-btn.active .t-key{color:#fff;border-color:rgba(255,255,255,.35)}
+@media(max-width:640px){
+  .tab-btn{padding:10px 8px;font-size:.77rem;gap:6px}
+  .tab-btn .t-key{display:none}
+}
+
+/* ---------- 上传区 ---------- */
+.upload-zone,.video-upload-zone{
+  position:relative;overflow:hidden;
+  border:1.5px dashed var(--border-strong);
+  border-radius:var(--radius);
+  padding:36px 20px;text-align:center;cursor:pointer;
+  transition:border-color .25s var(--ease),transform .25s var(--ease),background-color .25s var(--ease);
+  background:radial-gradient(400px 160px at 50% 0%,var(--accent-soft),transparent 70%),var(--bg-secondary)
+}
+.upload-zone:hover,.video-upload-zone:hover{
+  border-color:var(--accent);
+  background:radial-gradient(420px 180px at 50% 0%,var(--accent-soft),transparent 70%),var(--bg-secondary)
+}
+.upload-zone.dragover,.video-upload-zone.dragover{
+  border-color:var(--accent);transform:scale(1.008);
+  box-shadow:0 0 0 4px var(--accent-soft),0 12px 30px var(--accent-glow)
+}
+.up-ring{
+  width:54px;height:54px;margin:0 auto 12px;border-radius:50%;
+  border:1.5px dashed var(--border-strong);
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.5rem;color:var(--accent);transition:all .25s var(--ease)
+}
+.upload-zone:hover .up-ring,.video-upload-zone:hover .up-ring{
+  border-color:var(--accent);box-shadow:0 0 18px var(--accent-glow)
+}
+.up-title{font-size:.95rem;font-weight:650}
+.up-hint{font-size:.74rem;color:var(--text-muted);margin-top:6px;font-family:var(--mono)}
+.up-hint b{color:var(--accent);font-weight:600}
+
+/* ---------- 图像对比 ---------- */
+.img-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+@media(max-width:620px){.img-grid{grid-template-columns:1fr}}
+.img-box{background:var(--bg-sunken);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.img-box-title{
+  padding:7px 12px;font-size:.65rem;font-weight:700;
+  color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;
+  border-bottom:1px solid var(--border);display:flex;align-items:center;gap:7px
+}
+.img-box-title::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.img-box img{width:100%;height:220px;object-fit:contain;display:block;background:var(--bg-sunken);cursor:zoom-in}
+
+.btn-group{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
+.opt-hint{font-family:var(--mono);font-size:.7rem;color:var(--text-muted);margin-top:8px;display:flex;align-items:center;gap:6px}
+
+/* ---------- 检测等待画面 ---------- */
+.scan-overlay{
+  display:none;position:fixed;inset:0;z-index:999;
+  background:var(--bg-scrim);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  align-items:center;justify-content:center;padding:20px;overflow:auto
+}
+.scan-overlay.active{display:flex}
+.scan-card{
+  display:grid;grid-template-columns:minmax(0,300px) minmax(0,340px);gap:30px;align-items:center;
+  width:min(720px,100%);
+  background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-xl);
+  padding:28px;box-shadow:0 30px 90px rgba(16,32,64,.28);
+  animation:scan-card-in .3s var(--ease)
+}
+@keyframes scan-card-in{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+@media(max-width:720px){.scan-card{grid-template-columns:1fr;gap:22px;padding:22px;text-align:center}}
+
+.scan-visual{position:relative}
+.scan-frame{
+  position:relative;width:100%;aspect-ratio:4/3;
+  border:2px solid var(--border-accent);border-radius:14px;overflow:hidden;
+  background:var(--bg-sunken);box-shadow:0 0 50px var(--accent-glow)
+}
+.scan-frame img{width:100%;height:100%;object-fit:cover;display:block;opacity:.9}
+.scan-frame img[src=""]{display:none}
+.scan-grid{
+  position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(41,114,244,.16) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(41,114,244,.16) 1px,transparent 1px);
+  background-size:26px 26px
+}
+.scan-line{
+  position:absolute;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+  box-shadow:0 0 18px var(--accent);
+  animation:scan-move 2.2s ease-in-out infinite
+}
+@keyframes scan-move{0%{top:0;opacity:.45}50%{top:calc(100% - 2px);opacity:1}100%{top:0;opacity:.45}}
+.scan-corners{position:absolute;inset:-2px;pointer-events:none}
+.scan-corners::before,.scan-corners::after,
+.scan-corners span:first-child,.scan-corners span:last-child{
+  content:'';position:absolute;width:22px;height:22px;
+  border-color:var(--accent);border-style:solid
+}
+.scan-corners::before{top:-2px;left:-2px;border-width:3px 0 0 3px;border-radius:14px 0 0 0}
+.scan-corners::after{top:-2px;right:-2px;border-width:3px 3px 0 0;border-radius:0 14px 0 0}
+.scan-corners span:first-child{bottom:-2px;left:-2px;border-width:0 0 3px 3px;border-radius:0 0 0 14px}
+.scan-corners span:last-child{bottom:-2px;right:-2px;border-width:0 3px 3px 0;border-radius:0 0 14px 0}
+
+.scan-body{min-width:0}
+@media(max-width:720px){.scan-body{margin:0 auto;max-width:340px}}
+.scan-title{display:flex;align-items:center;gap:10px;font-size:1.02rem;font-weight:700;letter-spacing:.01em}
+@media(max-width:720px){.scan-title{justify-content:center}}
+.scan-spinner{
+  width:17px;height:17px;flex:none;border-radius:50%;
+  border:2px solid var(--border-strong);border-top-color:var(--accent);
+  animation:scan-spin .7s linear infinite
+}
+@keyframes scan-spin{to{transform:rotate(360deg)}}
+.scan-timer{margin-top:9px;font-family:var(--mono);font-size:.74rem;color:var(--text-muted);display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:720px){.scan-timer{justify-content:center}}
+.scan-timer b{color:var(--accent);font-weight:700}
+.scan-steps{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:7px}
+.scan-steps li{
+  display:flex;align-items:center;gap:9px;
+  font-size:.78rem;color:var(--text-muted);transition:color .25s var(--ease)
+}
+.scan-steps li .st-ico{
+  width:17px;height:17px;flex:none;border-radius:50%;
+  border:1.5px solid var(--border-strong);
+  display:flex;align-items:center;justify-content:center;font-size:.62rem;color:transparent;
+  transition:all .25s var(--ease)
+}
+.scan-steps li .st-ico::before{content:'✓';font-weight:700}
+.scan-steps li.active{color:var(--text-primary);font-weight:650}
+.scan-steps li.active .st-ico{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.scan-steps li.done{color:var(--text-secondary)}
+.scan-steps li.done .st-ico{background:var(--accent-green);border-color:var(--accent-green);color:#fff}
+.scan-progress{margin-top:18px;height:5px;background:var(--bg-secondary);border-radius:3px;overflow:hidden}
+.scan-progress-bar{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:3px;transition:width .25s linear}
+.scan-progress-text{margin-top:7px;font-family:var(--mono);font-size:.68rem;color:var(--text-muted);text-align:right}
+.scan-model{display:flex;gap:7px;margin-top:14px;flex-wrap:wrap}
+@media(max-width:720px){.scan-model{justify-content:center}}
+.scan-model span{font-family:var(--mono);font-size:.62rem;color:var(--text-muted);border:1px solid var(--border);border-radius:6px;padding:3px 9px}
+
+/* ---------- 结果指标 ---------- */
+.results-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:12px;margin-top:4px}
+.result-metric{
+  background:var(--bg-secondary);border:1px solid var(--border);
+  border-radius:var(--radius);padding:13px 14px 13px 17px;position:relative;overflow:hidden
+}
+.result-metric::after{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,var(--accent),var(--accent-2));opacity:.75}
+.result-metric-label{font-size:.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.result-metric-value{font-size:1.45rem;font-weight:800;margin-top:3px;letter-spacing:-.5px;font-family:var(--mono);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.result-metric-unit{font-size:.72rem;color:var(--text-secondary);font-weight:500;font-family:var(--sans)}
+.result-metric-sub{font-size:.66rem;color:var(--text-muted);margin-top:4px;font-family:var(--mono);line-height:1.5}
+
+.severity-bar-wrap{margin-top:12px;background:var(--bg-sunken);border:1px solid var(--border);border-radius:6px;height:8px;overflow:hidden}
+.severity-bar-fill{height:100%;border-radius:4px;transition:width .6s var(--ease)}
+.sev-scale{font-size:.67rem;color:var(--text-muted);margin-top:5px;display:flex;justify-content:space-between;font-family:var(--mono)}
+
+/* ---------- 表格 ---------- */
+.table-wrap{overflow-x:auto;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:.8rem}
+th{
+  text-align:left;padding:8px 12px;color:var(--text-muted);font-weight:700;
+  border-bottom:1px solid var(--border);font-size:.67rem;
+  text-transform:uppercase;letter-spacing:.06em;white-space:nowrap
+}
+td{padding:8px 12px;border-bottom:1px solid var(--border);color:var(--text-secondary);font-family:var(--mono)}
+td:first-child{color:var(--accent);font-weight:600}
+tr:hover td{background:var(--accent-soft)}
+
+/* ---------- 报告 ---------- */
+.report-frame{width:100%;border:none;border-radius:var(--radius);min-height:340px;margin-top:10px;background:var(--bg-sunken);display:block}
+.report-loading{height:220px;margin-top:10px;border-radius:var(--radius)}
+.rpt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+
+/* ---------- 主栏 + 报告栏 双列布局 ---------- */
+.monitor-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(400px,1.1fr);gap:20px;align-items:start}
+.monitor-left{display:grid;gap:18px;min-width:0}
+.monitor-right{
+  position:sticky;top:96px;display:grid;gap:18px;min-width:0;
+  max-height:calc(100vh - 116px);overflow-y:auto;overflow-x:hidden;padding-right:2px
+}
+@media(max-width:1240px){
+  /* 窄屏改为单列流式：解构两栏容器，用 order 排出「内容 → 报告 → 记录」的阅读顺序 */
+  .monitor-layout,.monitor-left,.monitor-right{display:contents}
+  #imagePanel,#videoPanel,#cameraPanel{order:1}
+  #imageRptPanel,#videoRptPanel,#camRptPanel{order:2}
+  #histPanel{order:3}
+}
+
+/* ---------- 视频 / 摄像头画面 ---------- */
+.video-frame-wrap{
+  background:var(--bg-sunken);border:1px solid var(--border);border-radius:var(--radius);
+  overflow:hidden;position:relative;margin-top:14px;
+  box-shadow:inset 0 0 0 1px var(--accent-soft)
+}
+.video-frame-wrap img{width:100%;display:block;min-height:200px;object-fit:contain;background:var(--bg-sunken)}
+.video-frame-overlay{
+  position:absolute;top:8px;left:8px;right:8px;display:flex;
+  justify-content:space-between;align-items:flex-start;pointer-events:none;gap:8px
+}
+.video-frame-badge{
+  background:var(--bg-overlay);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  border-radius:7px;padding:4px 10px;font-size:.71rem;font-weight:600;
+  color:var(--text-primary);font-family:var(--mono);border:1px solid var(--border);
+  box-shadow:var(--shadow-xs)
+}
+
+.video-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.video-stat{background:var(--bg-secondary);border:1px solid var(--border);border-radius:9px;padding:9px 10px;text-align:center}
+.video-stat-label{font-size:.61rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700}
+.video-stat-value{font-size:1.12rem;font-weight:700;margin-top:2px;letter-spacing:-.3px;font-family:var(--mono)}
+@media(max-width:520px){.video-stats{grid-template-columns:1fr 1fr}}
+
+.video-controls{display:flex;gap:10px;margin-top:14px;align-items:center;flex-wrap:wrap}
+.ctl-label{font-size:.77rem;color:var(--text-secondary)}
+
+.video-progress-wrap{margin-top:10px;background:var(--bg-sunken);border:1px solid var(--border);border-radius:6px;height:7px;overflow:hidden}
+.video-progress-bar{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .3s var(--ease)}
+.prog-scale{font-size:.67rem;color:var(--text-muted);margin-top:4px;display:flex;justify-content:space-between;font-family:var(--mono);gap:10px}
+
+.video-info{display:flex;gap:14px;flex-wrap:wrap;font-size:.75rem;color:var(--text-secondary);margin-top:12px}
+.video-info span{display:inline-flex;align-items:center;gap:5px}
+.video-info b{color:var(--text-primary);font-weight:600;font-family:var(--mono)}
+
+/* ---------- 实时监控报告 ---------- */
+.rpt-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}
+@media(max-width:680px){.rpt-stats{grid-template-columns:repeat(2,1fr)}}
+.rpt-stat{background:var(--bg-secondary);border:1px solid var(--border);border-radius:9px;padding:8px 10px}
+.rpt-stat-label{font-size:.59rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.rpt-stat-value{font-size:.98rem;font-weight:700;color:var(--text-primary);font-family:var(--mono);margin-top:2px}
+.rpt-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:.71rem;color:var(--text-muted);font-weight:700;margin-bottom:8px;letter-spacing:.03em
+}
+.rpt-head .t-left{display:inline-flex;align-items:center;gap:6px}
+.rpt-events{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto;padding-right:4px}
+.rpt-event{
+  font-size:.73rem;padding:7px 11px;border-radius:8px;
+  background:var(--bg-secondary);border:1px solid var(--border);border-left:3px solid var(--accent-red)
+}
+.rpt-event .frameno{color:var(--accent);font-family:var(--mono);font-weight:600}
+.rpt-event .ts{color:var(--text-muted);font-family:var(--mono);font-size:.63rem;float:right}
+.rpt-event .dim{color:var(--text-secondary);font-size:.67rem;margin-top:2px;font-family:var(--mono)}
+.rpt-empty{color:var(--text-muted);font-size:.77rem;padding:10px 0}
+/* 逐帧事件：可按严重度着色（左侧色条），并可点击进入该帧报告 */
+.rpt-event{cursor:pointer}
+.rpt-event:hover{background:var(--bg-card-hover);border-color:var(--border-accent)}
+.rpt-event.sev-crisis{border-left-color:var(--accent-red)}
+.rpt-event.sev-severe{border-left-color:var(--accent-orange)}
+.rpt-event.sev-mid{border-left-color:var(--accent-amber)}
+.rpt-event.sev-mild{border-left-color:var(--accent-green)}
+.ev-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ev-row .badge{margin-left:6px;flex:none}
+.vr-frame-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:.71rem;font-weight:700;color:var(--text-muted)}
+
+/* ---------- 报告版本切换 ---------- */
+.mode-toggle{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg-card);flex:none}
+.mode-btn{
+  padding:4px 13px;font-size:.69rem;font-weight:700;border:none;background:transparent;
+  color:var(--text-muted);cursor:pointer;font-family:inherit;transition:all .2s var(--ease)
+}
+.mode-btn:hover{color:var(--text-primary)}
+.mode-btn.active{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff}
+
+/* ---------- 检测记录 ---------- */
+.hist-dist{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.hist-list{display:flex;flex-direction:column;gap:8px;max-height:min(680px,calc(100vh - 240px));overflow-y:auto;padding-right:4px}
+.hist-item{
+  padding:10px 12px;border-radius:9px;background:var(--bg-secondary);
+  border:1px solid var(--border);border-left:3px solid var(--border-strong);
+  cursor:pointer;transition:all .2s var(--ease)
+}
+.hist-item:hover{background:var(--bg-card-hover);border-color:var(--border-accent);border-left-color:var(--accent);transform:translateX(2px)}
+.hist-item:focus-visible{box-shadow:var(--ring)}
+.hist-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hist-score{font-family:var(--mono);font-size:.76rem;font-weight:700;color:var(--text-primary)}
+.hist-score::after{content:'分';font-size:.61rem;color:var(--text-muted);font-weight:500;margin-left:1px}
+.hist-time{margin-left:auto;font-family:var(--mono);font-size:.63rem;color:var(--text-muted)}
+.hist-file{font-size:.73rem;color:var(--text-secondary);margin-top:5px;font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist-meta{font-size:.67rem;color:var(--text-muted);margin-top:2px;font-family:var(--mono)}
+.hist-source{font-size:.63rem;color:var(--accent);font-weight:600;font-family:var(--sans)}
+.hist-actions{display:flex;gap:6px;margin-top:9px}
+.hist-act{
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:.66rem;font-weight:650;font-family:inherit;
+  padding:3px 9px;border-radius:6px;cursor:pointer;
+  background:var(--bg-card);border:1px solid var(--border);color:var(--text-secondary);
+  transition:all .18s var(--ease)
+}
+.hist-act:hover{color:var(--accent);border-color:var(--border-accent);background:var(--accent-soft)}
+.hist-act .ico{font-size:.85rem}
+.hist-imgs{display:none;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.hist-imgs.open{display:grid}
+.hist-img{position:relative;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--bg-sunken);cursor:zoom-in}
+.hist-img img{width:100%;height:118px;object-fit:contain;display:block;transition:transform .25s var(--ease)}
+.hist-img:hover img{transform:scale(1.04)}
+.hist-img-label{
+  position:absolute;left:0;bottom:0;right:0;padding:3px 8px;font-size:.59rem;font-weight:600;
+  color:#fff;background:linear-gradient(180deg,transparent,rgba(16,24,40,.8));letter-spacing:.04em
+}
+
+/* ---------- Footer ---------- */
+.foot{
+  text-align:center;color:var(--text-muted);font-size:.69rem;
+  padding:14px 16px 6px;border-top:1px solid var(--border);
+  font-family:var(--mono);letter-spacing:.03em
+}
+.foot b{color:var(--text-secondary)}
+
+/* ---------- 其它 ---------- */
+.fade-in{animation:fade-up .4s var(--ease)}
+@keyframes fade-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.video-panel{display:none}
+</style>
+<noscript><style>
+#imagePanel{display:block !important}
+.tab-btn{opacity:.55}
+</style></noscript>
+</head>
+<body>
+
+<!-- ===================== 图标精灵 ===================== -->
+<svg class="icon-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.8" cy="8.8" r="1.6"/><path d="m21 15.5-4.4-4.4L6 21.5"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M7 4v16M17 4v16M2.5 9h19M2.5 15h19"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M15.5 9.5 21 6.5v11l-5.5-3"/><rect x="2.5" y="6" width="13" height="12" rx="2.5"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7.5V5.5A2.5 2.5 0 0 1 5.5 3h2M16.5 3h2A2.5 2.5 0 0 1 21 5.5v2M21 16.5v2a2.5 2.5 0 0 1-2.5 2.5h-2M7.5 21h-2A2.5 2.5 0 0 1 3 18.5v-2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v3.5A2.5 2.5 0 0 1 18.5 21h-13A2.5 2.5 0 0 1 3 18.5V15"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M12 4v12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6.5 4.5 19 12 6.5 19.5v-15Z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M21 3.5v5h-5"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M13.5 5H19v5.5"/><path d="M19 5 11 13"/><path d="M18 14.5V18a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 4 18V9a2.5 2.5 0 0 1 2.5-2.5H10"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3.5 10.5 8.5-7 8.5 7"/><path d="M5.5 9.5V19a1.5 1.5 0 0 0 1.5 1.5h10A1.5 1.5 0 0 0 18.5 19V9.5"/><path d="M10 20.5v-6h4v6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/><path d="M2.5 20h19"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3.5 17 17 3.5l3.5 3.5L7 20.5 3.5 17Z"/><path d="m7.5 13 1.8 1.8M10.5 10l1.8 1.8M13.5 7l1.8 1.8"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12l1-8Z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 5.5v6c0 4.3 3 8.2 7 9.5 4-1.3 7-5.2 7-9.5v-6L12 3Z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3.5H7A2 2 0 0 0 5 5.5v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5l-5-5Z"/><path d="M14 3.5v5h5"/><path d="M8.5 13h7M8.5 16.5h4.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.5 2.5 4.9-5.2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V13M12 16.3h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.7h.01"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6.5 4 13L15.5 12H21"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M4 18.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.5"/></symbol>
+</svg>
+
+<!-- ===================== Header ===================== -->
+<header class="header">
+  <div class="header-left">
+    <a class="header-home" href="/" title="返回首页" aria-label="返回首页">
+      <span class="header-logo"><img src="/static/logo.png" alt="裂隙智检 CrackSight"></span>
+      <span class="header-brand">
+        <span class="header-title" style="display:block">裂隙<em>智检</em></span>
+        <span class="header-name" style="display:block">CrackSight · 识别 / 分离 / 量测 / 研判</span>
+      </span>
+    </a>
+  </div>
+  <div class="header-right">
+    <a class="btn btn-ghost btn-sm" href="/"><svg class="ico"><use href="#i-home"/></svg><span class="chip-hide-sm">返回首页</span></a>
+    <span class="chip chip-hide-lg" id="chipModel" title="实例分割模型状态"><span class="dot" id="chipModelDot"></span>检测模型 <b>YOLO26s-seg</b></span>
+    <span class="chip chip-hide-md" id="chipVlm" title="多模态研判模型状态"><span class="dot dot-warn" id="chipVlmDot"></span>研判模型 <b id="chipVlmVal">检测中…</b></span>
+    <span class="chip chip-hide-md" title="推理设备与量测标定"><svg class="ico"><use href="#i-activity"/></svg><b id="chipDeviceVal">-</b><span class="chip-hide-lg" id="chipScaleWrap">· <b id="chipScaleVal">-</b> mm/px</span></span>
+    <span class="chip chip-hide-sm" title="全流程本地推理，数据不出本机"><svg class="ico"><use href="#i-shield"/></svg>Local-First</span>
+    <span class="chip" title="本次会话累计检测次数"><svg class="ico"><use href="#i-chart"/></svg>已检测 <b id="statTotal">0</b></span>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换深浅色主题" title="切换深浅色主题">
+      <svg class="ico ico-moon"><use href="#i-moon"/></svg>
+      <svg class="ico ico-sun"><use href="#i-sun"/></svg>
+    </button>
+  </div>
+</header>
+
+<!-- 无障碍实时播报 -->
+<p class="sr-only" id="liveStatus" role="status" aria-live="polite"></p>
+
+<!-- ===================== 扫描遮罩 ===================== -->
+<div class="scan-overlay" id="scanOverlay" role="dialog" aria-modal="true" aria-label="检测进行中">
+  <div class="scan-card">
+    <div class="scan-visual">
+      <div class="scan-frame">
+        <img id="scanImage" src="" alt="">
+        <div class="scan-grid"></div>
+        <div class="scan-line"></div>
+        <div class="scan-corners"><span></span><span></span></div>
+      </div>
+    </div>
+    <div class="scan-body">
+      <div class="scan-title"><span class="scan-spinner"></span><span id="scanLabel">正在分析裂隙结构</span></div>
+      <div class="scan-timer">已用时 <b id="scanElapsed">0.0</b> s · <span id="scanHint">首次推理需加载模型，耗时略长</span></div>
+      <ol class="scan-steps" id="scanSteps">
+        <li data-step="0"><span class="st-ico"></span>YOLO 实例分割 · 定位裂隙</li>
+        <li data-step="1"><span class="st-ico"></span>交叉裂隙分离 · 建拓扑骨架</li>
+        <li data-step="2"><span class="st-ico"></span>亚像素几何量测 · 宽/长/倾角</li>
+        <li data-step="3"><span class="st-ico"></span>智能研判 · 生成分析报告</li>
+      </ol>
+      <div class="scan-progress"><div class="scan-progress-bar" id="scanBar"></div></div>
+      <div class="scan-progress-text" id="scanProgressText">处理中…</div>
+      <div class="scan-model"><span>YOLO26s-seg</span><span>Qwen3-VL-2B</span><span>0.1 mm/px</span></div>
+    </div>
+  </div>
+</div>
+
+<main class="main">
+
+  <!-- ===== Lightbox ===== -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片预览">
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="关闭预览"><svg class="ico ico-lg"><use href="#i-close"/></svg></button>
+    <img id="lightboxImg" src="" alt="放大预览">
+    <div class="lightbox-cap" id="lightboxCap"></div>
+  </div>
+
+  <!-- ===== Tabs ===== -->
+  <nav class="tab-bar" aria-label="检测模式">
+    <a class="tab-btn" id="tabImage" href="/app/image"><span class="t-key">01</span> <svg class="ico"><use href="#i-image"/></svg> 图片检测</a>
+    <a class="tab-btn" id="tabVideo" href="/app/video"><span class="t-key">02</span> <svg class="ico"><use href="#i-film"/></svg> 视频抽帧检测</a>
+    <a class="tab-btn" id="tabCamera" href="/app/camera"><span class="t-key">03</span> <svg class="ico"><use href="#i-camera"/></svg> 摄像头实时监控</a>
+  </nav>
+
+  <div class="monitor-layout">
+    <div class="monitor-left">
+
+      <!-- ================= 图片检测 ================= -->
+      <div id="imagePanel" style="display:none">
+
+        <div class="panel">
+          <div class="panel-header"><span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-upload"/></svg></span> 图像输入</span></div>
+          <div class="panel-body">
+            <div class="upload-zone" id="singleZone" role="button" tabindex="0" aria-label="上传岩体图像">
+              <div class="up-ring"><svg class="ico ico-lg"><use href="#i-upload"/></svg></div>
+              <div class="up-title">点击或拖拽上传岩体图像</div>
+              <div class="up-hint">支持 <b>JPG</b> · <b>PNG</b> · <b>BMP</b> · <b>TIFF</b></div>
+            </div>
+            <input type="file" id="fileInput" accept="image/*" style="display:none">
+
+            <div class="img-grid" id="previewGrid" style="display:none">
+              <div class="img-box">
+                <div class="img-box-title">原图</div>
+                <img id="origImg" src="" alt="上传的原图">
+              </div>
+              <div class="img-box">
+                <div class="img-box-title">分割 / 骨架 / 量测</div>
+                <img id="resImg" src="" alt="裂隙检测与量测结果">
+              </div>
+            </div>
+
+            <div class="btn-group">
+              <button class="btn btn-primary btn-ring" id="detectBtn" type="button" disabled><svg class="ico"><use href="#i-play"/></svg> 开始检测</button>
+              <button class="btn btn-ghost btn-sm" id="redetectBtn" type="button" style="display:none"><svg class="ico"><use href="#i-refresh"/></svg> 重新检测</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-layers"/></svg></span> 分析结果</span><span id="resultBadge"></span></div>
+          <div class="panel-body">
+            <div id="emptyState" class="empty-state">
+              <div class="empty-state-icon"><svg class="ico ico-lg"><use href="#i-scan"/></svg></div>
+              <div class="empty-state-text">上传岩体图像开始裂隙分析</div>
+              <div class="empty-state-hint">裂缝检测 · 分离 · 几何测量 · 智能报告 四步闭环</div>
+            </div>
+
+            <div id="resultsArea" style="display:none">
+              <div class="results-grid">
+                <div class="result-metric">
+                  <div class="result-metric-label">裂隙分类</div>
+                  <div class="result-metric-value"><span id="resCategory" class="badge badge-gray">-</span></div>
+                </div>
+                <div class="result-metric">
+                  <div class="result-metric-label">严重程度</div>
+                  <div class="result-metric-value"><span id="resSeverity">-</span> <span class="result-metric-unit">/ 100</span></div>
+                </div>
+                <div class="result-metric">
+                  <div class="result-metric-label">裂隙段数</div>
+                  <div class="result-metric-value"><span id="resSegments">-</span> <span class="result-metric-unit">段</span></div>
+                </div>
+                <div class="result-metric">
+                  <div class="result-metric-label">检测区域</div>
+                  <div class="result-metric-value"><span id="resRegions">-</span> <span class="result-metric-unit">处</span></div>
+                </div>
+                <div class="result-metric" id="sceneMetric" style="display:none">
+                  <div class="result-metric-label">检测场景</div>
+                  <div class="result-metric-value"><span id="resScene" class="badge badge-blue">-</span></div>
+                  <div class="result-metric-sub" id="resSceneSub"></div>
+                </div>
+              </div>
+
+              <div class="severity-bar-wrap">
+                <div class="severity-bar-fill" id="sevBar" style="width:0%"></div>
+              </div>
+              <div class="sev-scale"><span>安全</span><span>中等</span><span>严重</span><span>危急</span></div>
+
+              <div id="sceneNote" class="info-box" style="display:none"></div>
+
+              <div id="measSection" style="display:none;margin-top:18px">
+                <div class="mini-panel">
+                  <div class="mini-panel-title">
+                    <span class="t-left"><svg class="ico"><use href="#i-ruler"/></svg> 裂隙尺寸测量</span>
+                    <span class="badge badge-blue">亚像素</span>
+                  </div>
+                  <div class="table-wrap" style="margin:0">
+                    <table>
+                      <thead><tr><th>#</th><th>宽度</th><th>长度</th><th>方向</th><th>方法</th></tr></thead>
+                      <tbody id="measBody"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="singleError" class="err-box" style="display:none"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 视频抽帧检测 ================= -->
+      <div class="video-panel" id="videoPanel" style="display:none">
+
+        <div class="panel">
+          <div class="panel-header"><span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-film"/></svg></span> 视频输入</span></div>
+          <div class="panel-body">
+            <div class="video-upload-zone" id="videoZone" role="button" tabindex="0" aria-label="上传视频文件">
+              <div class="up-ring"><svg class="ico ico-lg"><use href="#i-film"/></svg></div>
+              <div class="up-title">点击或拖拽上传视频文件</div>
+              <div class="up-hint">支持 <b>MP4</b> · <b>AVI</b> · <b>MOV</b> · <b>MKV</b> · <b>WEBM</b></div>
+            </div>
+            <input type="file" id="videoInput" accept="video/*" style="display:none">
+
+            <div id="videoInfo" class="video-info" style="display:none">
+              <span>分辨率: <b id="vRes">-</b></span>
+              <span>帧率: <b id="vFps">-</b></span>
+              <span>总帧数: <b id="vTotal">-</b></span>
+              <span>时长: <b id="vDuration">-</b></span>
+            </div>
+
+            <div class="video-controls">
+              <label class="ctl-label" for="intervalSelect">抽帧间隔</label>
+              <select id="intervalSelect">
+                <option value="1">每帧</option>
+                <option value="3" selected>每 3 帧</option>
+                <option value="5">每 5 帧</option>
+                <option value="10">每 10 帧</option>
+                <option value="30">每 30 帧</option>
+              </select>
+              <button class="btn btn-primary" id="videoDetectBtn" type="button" disabled><svg class="ico"><use href="#i-play"/></svg> 开始抽帧检测</button>
+              <button class="btn btn-red btn-sm" id="videoStopBtn" type="button" style="display:none"><svg class="ico"><use href="#i-stop"/></svg> 停止</button>
+            </div>
+
+            <div class="video-progress-wrap" id="videoProgressWrap" style="display:none">
+              <div class="video-progress-bar" id="videoProgressBar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-camera"/></svg></span> 实时检测画面</span><span id="videoBadge"></span></div>
+          <div class="panel-body">
+            <div id="videoEmptyState" class="empty-state">
+              <div class="empty-state-icon"><svg class="ico ico-lg"><use href="#i-film"/></svg></div>
+              <div class="empty-state-text">上传视频开始实时抽帧检测</div>
+              <div class="empty-state-hint">逐帧 YOLO 检测 · 实时标注 · 统计分析</div>
+            </div>
+
+            <div id="videoDisplayArea" style="display:none">
+              <div class="video-frame-wrap">
+                <img id="videoFrame" src="" alt="视频抽帧检测画面">
+                <div class="video-frame-overlay">
+                  <span class="video-frame-badge" id="frameBadge">帧 0</span>
+                  <span class="video-frame-badge" id="detBadge">检测: 0</span>
+                </div>
+              </div>
+
+              <div class="video-stats">
+                <div class="video-stat"><div class="video-stat-label">已处理</div><div class="video-stat-value" id="vProcessed">0</div></div>
+                <div class="video-stat"><div class="video-stat-label">检出帧数</div><div class="video-stat-value" id="vDetected">0</div></div>
+                <div class="video-stat"><div class="video-stat-label">总检测数</div><div class="video-stat-value" id="vTotalDet">0</div></div>
+                <div class="video-stat"><div class="video-stat-label">平均 FPS</div><div class="video-stat-value" id="vAvgFps">-</div></div>
+              </div>
+
+              <div class="video-progress-wrap" style="margin-top:14px">
+                <div class="video-progress-bar" id="videoProgressBar2"></div>
+              </div>
+              <div class="prog-scale"><span id="vProgressText">0%</span><span id="vInferenceText">-</span></div>
+            </div>
+
+            <div id="videoError" class="err-box" style="display:none"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 摄像头实时监控 ================= -->
+      <div class="video-panel" id="cameraPanel" style="display:none">
+
+        <div class="panel">
+          <div class="panel-header"><span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-camera"/></svg></span> 摄像头控制</span></div>
+          <div class="panel-body">
+            <div class="video-controls">
+              <label class="ctl-label" for="camIdSelect">摄像头 ID</label>
+              <select id="camIdSelect">
+                <option value="0">摄像头 0</option>
+                <option value="1">摄像头 1</option>
+                <option value="2">摄像头 2</option>
+              </select>
+              <label class="ctl-label" for="camIntervalSelect">抽帧间隔</label>
+              <select id="camIntervalSelect">
+                <option value="1">每帧</option>
+                <option value="2" selected>每 2 帧</option>
+                <option value="3">每 3 帧</option>
+                <option value="5">每 5 帧</option>
+                <option value="10">每 10 帧</option>
+              </select>
+              <button class="btn btn-primary" id="camStartBtn" type="button"><svg class="ico"><use href="#i-play"/></svg> 开启监控</button>
+              <button class="btn btn-red btn-sm" id="camStopBtn" type="button" style="display:none"><svg class="ico"><use href="#i-stop"/></svg> 停止监控</button>
+            </div>
+            <div class="info-box"><svg class="ico"><use href="#i-info"/></svg><span>点击「开启监控」后将打开摄像头并实时检测画面中的裂隙，请确保摄像头已正确连接且未被其他程序占用。</span></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-camera"/></svg></span> 实时监控画面</span><span id="camBadge"></span></div>
+          <div class="panel-body">
+            <div id="camEmptyState" class="empty-state">
+              <div class="empty-state-icon"><svg class="ico ico-lg"><use href="#i-camera"/></svg></div>
+              <div class="empty-state-text">点击「开启监控」开始实时裂隙检测</div>
+              <div class="empty-state-hint">摄像头实时画面 · 逐帧检测 · 即时标注</div>
+            </div>
+
+            <div id="camDisplayArea" style="display:none">
+              <div class="video-frame-wrap">
+                <img id="camFrame" src="" alt="摄像头实时监控画面">
+                <div class="video-frame-overlay">
+                  <span class="video-frame-badge" id="camFrameBadge">等待中</span>
+                  <span class="video-frame-badge" id="camDetBadge">检测: 0</span>
+                </div>
+              </div>
+
+              <div class="video-stats">
+                <div class="video-stat"><div class="video-stat-label">已处理帧</div><div class="video-stat-value" id="cProcessed">0</div></div>
+                <div class="video-stat"><div class="video-stat-label">检出帧数</div><div class="video-stat-value" id="cDetected">0</div></div>
+                <div class="video-stat"><div class="video-stat-label">总检测数</div><div class="video-stat-value" id="cTotalDet">0</div></div>
+                <div class="video-stat"><div class="video-stat-label">平均 FPS</div><div class="video-stat-value" id="cAvgFps">-</div></div>
+              </div>
+
+              <div class="prog-scale" style="margin-top:10px"><span id="cInferenceText">-</span><span id="cDetRateText">检出率: -</span></div>
+            </div>
+
+            <div id="camError" class="err-box" style="display:none"></div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ================= 检测记录（主栏，宽） ================= -->
+      <div class="panel" id="histPanel">
+        <div class="panel-header">
+          <span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-clock"/></svg></span> 检测记录</span>
+          <span class="badge-count" id="histTotal">0</span>
+        </div>
+        <div class="panel-body">
+          <div class="hist-dist" id="histDist"></div>
+          <div class="hist-list" id="histList">
+            <div class="hist-item" style="cursor:default">
+              <div class="skeleton" style="height:12px;width:32%;"></div>
+              <div class="skeleton" style="height:10px;width:52%;margin-top:9px"></div>
+              <div class="skeleton" style="height:10px;width:24%;margin-top:7px"></div>
+            </div>
+            <div class="hist-item" style="cursor:default">
+              <div class="skeleton" style="height:12px;width:28%;"></div>
+              <div class="skeleton" style="height:10px;width:46%;margin-top:9px"></div>
+              <div class="skeleton" style="height:10px;width:20%;margin-top:7px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 右侧：检测报告 ================= -->
+    <aside class="monitor-right">
+
+      <!-- 智能检测报告（图片检测） -->
+      <div class="panel" id="imageRptPanel" style="display:none">
+        <div class="panel-header">
+          <span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-file"/></svg></span> 智能检测报告</span>
+          <div class="mode-toggle" role="group" aria-label="报告版本">
+            <button class="mode-btn active" id="modeDetailed" type="button">详细版</button>
+            <button class="mode-btn" id="modeSummary" type="button">精简版</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="imageRptEmpty" class="rpt-empty">完成一次图片检测后，详细版与精简版报告将显示在这里</div>
+          <div id="reportLoading" class="skeleton report-loading" style="display:none" aria-hidden="true"></div>
+          <iframe id="reportFrame" class="report-frame" style="display:none" src="about:blank" title="裂隙分析报告"></iframe>
+          <div class="rpt-actions">
+            <button class="btn btn-ghost btn-sm" id="imageRptDownload" type="button" style="display:none"><svg class="ico"><use href="#i-download"/></svg> 下载报告</button>
+            <button class="btn btn-ghost btn-sm" id="imageRptOpen" type="button" style="display:none"><svg class="ico"><use href="#i-external"/></svg> 新窗口打开</button>
+            <button class="btn btn-ghost btn-sm" id="rptExpand" type="button" style="display:none"><svg class="ico"><use href="#i-layers"/></svg> <span>展开全文</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 实时监控报告（视频抽帧） -->
+      <div class="panel" id="videoRptPanel" style="display:none">
+        <div class="panel-header">
+          <span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-file"/></svg></span> 实时监控报告</span>
+          <div class="rpt-actions" style="margin:0">
+            <button class="btn btn-ghost btn-sm" id="videoRptDownload" type="button" style="display:none"><svg class="ico"><use href="#i-download"/></svg> 下载</button>
+            <button class="btn btn-ghost btn-sm" id="videoRptOpen" type="button" style="display:none"><svg class="ico"><use href="#i-external"/></svg> 完整报告</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="videoRptEmpty" class="rpt-empty">开始检测后，实时统计与检出事件将显示在这里</div>
+          <div id="videoRptBody" style="display:none">
+            <div id="vrOverview">
+              <div class="rpt-stats">
+                <div class="rpt-stat"><div class="rpt-stat-label">已处理帧</div><div class="rpt-stat-value" id="vrProcessed">0</div></div>
+                <div class="rpt-stat"><div class="rpt-stat-label">检出帧</div><div class="rpt-stat-value" id="vrDetected">0</div></div>
+                <div class="rpt-stat"><div class="rpt-stat-label">总检出</div><div class="rpt-stat-value" id="vrTotalDet">0</div></div>
+                <div class="rpt-stat"><div class="rpt-stat-label">检出率</div><div class="rpt-stat-value" id="vrRate">0%</div></div>
+                <div class="rpt-stat"><div class="rpt-stat-label">平均 FPS</div><div class="rpt-stat-value" id="vrFps">-</div></div>
+              </div>
+              <div class="rpt-head">
+                <span class="t-left"><svg class="ico"><use href="#i-list"/></svg> 实时检出事件</span>
+                <span id="vrEventCount">0 条</span>
+              </div>
+              <div class="rpt-events" id="vrEvents"><div class="rpt-empty">暂无检出事件</div></div>
+              <div class="info-box"><svg class="ico"><use href="#i-info"/></svg><span>点击某条事件，可在右侧查看该帧的裂隙详细报告（与图片检测一致）。</span></div>
+            </div>
+            <div id="vrFrameView" style="display:none">
+              <div class="vr-frame-head">
+                <span class="t-left"><span class="h-ico"><svg class="ico"><use href="#i-file"/></svg></span><span id="vrFrameTitle">帧报告</span></span>
+                <button class="btn btn-ghost btn-sm" id="vrFrameBack" type="button"><svg class="ico"><use href="#i-close"/></svg> 返回事件列表</button>
+              </div>
+              <iframe id="vrFrameIframe" class="report-frame" title="帧#裂隙报告"></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 实时监控报告（摄像头） -->
+      <div class="panel" id="camRptPanel" style="display:none">
+        <div class="panel-header">
+          <span class="h-tag"><span class="h-ico"><svg class="ico"><use href="#i-file"/></svg></span> 实时监控报告</span>
+          <div class="rpt-actions" style="margin:0">
+            <button class="btn btn-ghost btn-sm" id="camRptDownload" type="button" style="display:none"><svg class="ico"><use href="#i-download"/></svg> 下载</button>
+            <button class="btn btn-ghost btn-sm" id="camRptOpen" type="button" style="display:none"><svg class="ico"><use href="#i-external"/></svg> 完整报告</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="camRptEmpty" class="rpt-empty">开启监控后，实时统计与检出事件将显示在这里</div>
+          <div id="camRptBody" style="display:none">
+            <div class="rpt-stats">
+              <div class="rpt-stat"><div class="rpt-stat-label">已处理帧</div><div class="rpt-stat-value" id="crProcessed">0</div></div>
+              <div class="rpt-stat"><div class="rpt-stat-label">检出帧</div><div class="rpt-stat-value" id="crDetected">0</div></div>
+              <div class="rpt-stat"><div class="rpt-stat-label">总检出</div><div class="rpt-stat-value" id="crTotalDet">0</div></div>
+              <div class="rpt-stat"><div class="rpt-stat-label">检出率</div><div class="rpt-stat-value" id="crRate">0%</div></div>
+              <div class="rpt-stat"><div class="rpt-stat-label">平均 FPS</div><div class="rpt-stat-value" id="crFps">-</div></div>
+            </div>
+            <div class="rpt-head">
+              <span class="t-left"><svg class="ico"><use href="#i-list"/></svg> 实时检出事件</span>
+              <span id="crEventCount">0 条</span>
+            </div>
+            <div class="rpt-events" id="crEvents"><div class="rpt-empty">暂无检出事件</div></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">裂隙智检 <b>CrackSight</b> · Local-First 全流程本地推理 · YOLO26s-seg + Qwen3-VL-2B</footer>
+
+<script>
+function $(id){return document.getElementById(id)}
+function esc(s){var d=document.createElement('div');d.appendChild(document.createTextNode(s==null?'':String(s)));return d.innerHTML}
+function live(msg){var el=$('liveStatus');if(el){el.textContent=msg}}
+function toast(msg,type){
+  type=type||'info'
+  var icon=type==='success'?'#i-check':(type==='error'?'#i-alert':'#i-info')
+  var t=document.createElement('div');t.className='toast toast-'+type;t.setAttribute('role','status')
+  t.innerHTML='<svg class="ico"><use href="'+icon+'"/></svg><span></span>'
+  t.querySelector('span').textContent=msg
+  document.body.appendChild(t)
+  setTimeout(function(){t.remove()},3500)
+}
+function sevBadge(s){
+  if(s>=70)return'badge-red'
+  if(s>=50)return'badge-orange'
+  if(s>=25)return'badge-blue'
+  return'badge-green'
+}
+function sevColor(s){
+  if(s>=70)return'#dc2626'
+  if(s>=50)return'#ea580c'
+  if(s>=25)return'#2972f4'
+  return'#0f9d6e'
+}
+function sevText(s){
+  if(s>=70)return'危急'
+  if(s>=50)return'严重'
+  if(s>=25)return'中等'
+  return'轻微'
+}
+function catClass(cat){
+  if(cat==='危急')return'badge-red'
+  if(cat==='严重')return'badge-orange'
+  if(cat==='中等')return'badge-amber'
+  if(cat==='轻微')return'badge-green'
+  return'badge-gray'
+}
+
+/* ===================== 主题切换 ===================== */
+(function(){
+  var btn=$('themeToggle')
+  if(!btn)return
+  btn.addEventListener('click',function(){
+    var cur=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'
+    var next=cur==='dark'?'light':'dark'
+    document.documentElement.setAttribute('data-theme',next)
+    try{localStorage.setItem('cracksight-theme',next)}catch(e){}
+    live(next==='dark'?'已切换深色主题':'已切换浅色主题')
+    /* 报告内嵌页需要跟随主题重新渲染 */
+    if(rptLoadedUrl && rc && rc.style.display!=='none')loadReportFrame(rptLoadedUrl)
+  })
+})();
+
+/* ===================== 运行时状态（真实反映后端） ===================== */
+(function(){
+  fetch('/api/health').then(function(r){return r.json()}).then(function(h){
+    var dm=$('chipModelDot')
+    if(dm)dm.className='dot'+(h.model_loaded?'':' dot-off')
+    var dv=$('chipVlmDot')
+    if(dv)dv.className='dot'+(h.vlm_configured?'':' dot-warn')
+    var vv=$('chipVlmVal')
+    if(vv)vv.textContent=h.vlm_configured?'Qwen3-VL 2B':'未启用'
+    var cd=$('chipDeviceVal')
+    if(cd)cd.textContent=(h.device||'-').toUpperCase()
+    var cs=$('chipScaleVal')
+    if(cs&&h.scale_mm_per_px!=null)cs.textContent=h.scale_mm_per_px
+  }).catch(function(){
+    var dv=$('chipVlmDot'); if(dv)dv.className='dot dot-off'
+    var dm=$('chipModelDot'); if(dm)dm.className='dot dot-off'
+  })
+})();
+
+/* ===================== 检测等待画面 =====================
+   单次请求无法拿到服务端进度，因此用「已用时 + 单调逼近的进度条 + 阶段指示」
+   给出可信的等待反馈：进度条渐近到 92% 后停住，避免假装已经完成。 */
+var _scanRAF=null,_scanT0=0,_scanActive=false,_scanStepEls=[]
+function _scanTick(){
+  if(!_scanActive)return
+  var t=(Date.now()-_scanT0)/1000
+  $('scanElapsed').textContent=t.toFixed(1)
+
+  /* 渐近曲线：t=6s 到 63%，t=15s 到 85%，长期趋近 92% */
+  var p=92*(1-Math.exp(-t/6))
+  $('scanBar').style.width=p.toFixed(1)+'%'
+
+  /* 阶段指示：按时间推进，但永远不会在服务端返回前全部走完 */
+  var stage=t<2?0:(t<6?1:(t<12?2:3))
+  _scanStepEls.forEach(function(li,i){
+    li.classList.toggle('done',i<stage)
+    li.classList.toggle('active',i===stage)
+  })
+  $('scanProgressText').textContent=p.toFixed(0)+'% · 正在处理中，请勿关闭页面'
+
+  _scanRAF=requestAnimationFrame(_scanTick)
+}
+function showScan(label,imgSrc){
+  var so=$('scanOverlay')
+  $('scanLabel').textContent=label||'正在分析裂隙结构'
+  $('scanHint').textContent='首次推理需加载模型，耗时略长'
+  var si=$('scanImage')
+  if(imgSrc){si.src=imgSrc}else{si.removeAttribute('src')}
+  _scanStepEls=[].slice.call($('scanSteps').children)
+  _scanT0=Date.now()
+  _scanActive=true
+  $('scanBar').style.width='0%'
+  $('scanElapsed').textContent='0.0'
+  _scanStepEls.forEach(function(li,i){li.classList.toggle('active',i===0);li.classList.remove('done')})
+  $('scanProgressText').textContent='0% · 正在处理中，请勿关闭页面'
+  so.classList.add('active')
+  live((label||'正在分析裂隙结构')+'，请稍候')
+  if(_scanRAF)cancelAnimationFrame(_scanRAF)
+  _scanRAF=requestAnimationFrame(_scanTick)
+}
+function hideScan(){
+  _scanActive=false
+  if(_scanRAF){cancelAnimationFrame(_scanRAF);_scanRAF=null}
+  /* 收尾：全部阶段标记完成，进度条补满，给一个明确的结束感 */
+  _scanStepEls.forEach(function(li){li.classList.add('done');li.classList.remove('active')})
+  $('scanBar').style.width='100%'
+  $('scanProgressText').textContent='100% · 完成'
+  setTimeout(function(){
+    if(!_scanActive)$('scanOverlay').classList.remove('active')
+  },180)
+  live('处理结束')
+}
+
+var zone=$('singleZone'),fi=$('fileInput'),db=$('detectBtn'),rdb=$('redetectBtn')
+var ra=$('resultsArea'),se=$('singleError'),pg=$('previewGrid')
+var oi=$('origImg'),ri=$('resImg'),es=$('emptyState')
+var rb=$('resultBadge')
+var rc=$('imageRptPanel'),rf=$('reportFrame'),rptEmpty=$('imageRptEmpty'),rptOpen=$('imageRptOpen'),rptLoading=$('reportLoading'),rptExpand=$('rptExpand'),rptDownload=$('imageRptDownload')
+var mb=$('measBody'),ms=$('measSection')
+
+var currentUploadPath=''
+var currentReportURL='',currentSummaryURL=''
+var rptMode='detailed'
+
+function currentReportLink(){
+  return (rptMode==='summary'&&currentSummaryURL)?currentSummaryURL:currentReportURL
+}
+function themeName(){
+  return document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'
+}
+/* 报告高度：默认收在视口内，可一键展开全文 */
+var rptFullH=0,rptExpanded=false,rptLoadedUrl=''
+function fitReportFrame(){
+  if(!rptFullH)return
+  var cap=Math.round(Math.max(window.innerHeight*0.62,320))
+  var canExpand=rptFullH>cap+24
+  rf.style.height=(rptExpanded?rptFullH:Math.min(rptFullH,cap))+'px'
+  rptExpand.style.display=canExpand?'inline-flex':'none'
+  rptExpand.querySelector('span').textContent=rptExpanded?'收起报告':'展开全文'
+}
+function loadReportFrame(url){
+  if(!url)return
+  rptLoadedUrl=url
+  rptFullH=0;rptExpanded=false
+  rptEmpty.style.display='none'
+  if(rptLoading)rptLoading.style.display='block'
+  rptExpand.style.display='none'
+  /* 关键：先收缩高度。否则上一份报告的高度会撑高 iframe 内部视口，scrollHeight 只增不减。 */
+  rf.style.height='8px'
+  rf.style.display='block'
+  rf.onload=function(){
+    if(rptLoading)rptLoading.style.display='none'
+    var h=0
+    try{h=this.contentWindow.document.documentElement.scrollHeight}catch(e){h=0}
+    rptFullH=Math.max(h+28,340)
+    fitReportFrame()
+  }
+  rf.onerror=function(){
+    if(rptLoading)rptLoading.style.display='none'
+    toast('报告加载失败，可尝试在新窗口打开','error')
+  }
+  rf.src=url+(url.indexOf('?')>=0?'&':'?')+'embed=1&theme='+themeName()
+}
+/* /view_report/x.md  ->  /download_report/x.md  （Markdown 与 HTML 两种格式） */
+function downloadUrl(viewUrl,fmt){
+  if(!viewUrl)return ''
+  var base=viewUrl.split('?')[0].replace('/view_report/','/download_report/')
+  if(fmt&&fmt!=='html')base+=(base.indexOf('?')>=0?'&':'?')+'format='+fmt
+  return base
+}
+function resetReportPanel(msg){
+  rptFullH=0;rptExpanded=false;rptLoadedUrl=''
+  rf.style.display='none';rf.style.height='8px'
+  try{rf.src='about:blank'}catch(e){}
+  if(rptLoading)rptLoading.style.display='none'
+  rptEmpty.style.display='block'
+  rptEmpty.textContent=msg||'完成一次图片检测后，详细版与精简版报告将显示在这里'
+  rptExpand.style.display='none'
+  rptOpen.style.display='none'
+  rptDownload.style.display='none'
+}
+function setReportMode(mode){
+  rptMode=mode
+  $('modeDetailed').classList.toggle('active',mode==='detailed')
+  $('modeSummary').classList.toggle('active',mode==='summary')
+  var u=currentReportLink()
+  if(u){
+    rptOpen.style.display='inline-flex'
+    rptDownload.style.display='inline-flex'
+    loadReportFrame(u)
+  }else{
+    rf.style.display='none'
+    if(rptLoading)rptLoading.style.display='none'
+    rptEmpty.style.display='block'
+    rptOpen.style.display='none'
+    rptDownload.style.display='none'
+  }
+}
+function openReport(rec){
+  currentReportURL=rec.report_url||''
+  currentSummaryURL=rec.summary_url||''
+  if(currentReportURL||currentSummaryURL){
+    setReportMode(rptMode)
+    if(rc.scrollIntoView)rc.scrollIntoView({behavior:'smooth',block:'nearest'})
+    live('已加载检测报告')
+  }else{
+    toast('该记录暂无可查看的报告','info')
+  }
+}
+function renderHistory(records){
+  var box=$('histList')
+  box.innerHTML=''
+  $('histTotal').textContent=records.length
+  if(!records.length){
+    box.innerHTML='<div class="empty-state" style="padding:30px 12px">'+
+      '<div class="empty-state-icon"><svg class="ico ico-lg"><use href="#i-clock"/></svg></div>'+
+      '<div class="empty-state-text">暂无检测记录</div>'+
+      '<div class="empty-state-hint">完成一次检测后将在此留档</div></div>'
+    return
+  }
+  records.forEach(function(rec){
+    var d=document.createElement('div');d.className='hist-item'
+    d.setAttribute('role','button');d.tabIndex=0
+    d.title='点击查看检测报告'
+    var cat=esc(rec.category||'无裂隙'),score=esc(rec.severity_score||0)
+    var srcTag=rec.source?'<span class="hist-source">'+esc(rec.source)+'</span>':''
+    var sceneTag=rec.scene?'<span class="badge badge-blue">'+esc(rec.scene)+(rec.sub_scene?(' · '+esc(rec.sub_scene)):'')+'</span>':''
+    var acts='<div class="hist-actions">'
+    if(rec.original_image||rec.result_image){
+      acts+='<button class="hist-act" type="button" data-act="imgs"><svg class="ico"><use href="#i-image"/></svg>展开图片</button>'
+    }
+    if(rec.report_url||rec.summary_url){
+      acts+='<button class="hist-act" type="button" data-act="report"><svg class="ico"><use href="#i-file"/></svg>查看报告</button>'
+    }
+    acts+='</div>'
+    d.innerHTML=
+      '<div class="hist-top"><span class="badge '+catClass(rec.category)+'">'+cat+'</span>'+sceneTag+
+      '<span class="hist-score">'+score+'</span>'+srcTag+
+      '<span class="hist-time">'+esc(rec.timestamp)+'</span></div>'+
+      '<div class="hist-file">'+esc(rec.filename||'未知图像')+'</div>'+
+      '<div class="hist-meta">'+rec.num_detections+' 处区域 · '+rec.total_separated+' 段裂隙</div>'+acts
+    if(rec.original_image||rec.result_image){
+      var grp=document.createElement('div');grp.className='hist-imgs'
+      if(rec.original_image){
+        var a=document.createElement('div');a.className='hist-img'
+        a.setAttribute('data-src',rec.original_image)
+        a.innerHTML='<img src="'+esc(rec.original_image)+'" alt="原图" loading="lazy"><div class="hist-img-label">原图</div>'
+        grp.appendChild(a)
+      }
+      if(rec.result_image){
+        var b=document.createElement('div');b.className='hist-img'
+        b.setAttribute('data-src',rec.result_image)
+        b.innerHTML='<img src="'+esc(rec.result_image)+'" alt="检测结果" loading="lazy"><div class="hist-img-label">检测结果</div>'
+        grp.appendChild(b)
+      }
+      d.appendChild(grp)
+    }
+    function toggleImgs(){
+      var grp=d.querySelector('.hist-imgs')
+      if(grp)grp.classList.toggle('open')
+      else toast('该记录没有可预览的图片','info')
+    }
+    d.addEventListener('click',function(ev){
+      var imgWrap=ev.target.closest?ev.target.closest('.hist-img'):null
+      if(imgWrap){
+        openLightbox(imgWrap.getAttribute('data-src'),imgWrap.querySelector('.hist-img-label').textContent)
+        return
+      }
+      var act=ev.target.closest?ev.target.closest('.hist-act'):null
+      if(act){
+        if(act.getAttribute('data-act')==='imgs')toggleImgs()
+        else openReport(rec)
+        return
+      }
+      openReport(rec)
+    })
+    d.addEventListener('keydown',function(ev){
+      if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openReport(rec)}
+    })
+    box.appendChild(d)
+  })
+}
+function renderStats(st){
+  $('statTotal').textContent=st.total_detections||0
+  var dist=$('histDist');dist.innerHTML=''
+  var cats=st.categories||{}
+  ;['危急','严重','中等','轻微','无裂隙'].forEach(function(c){
+    var cnt=cats[c]||0
+    var s=document.createElement('span');s.className='badge '+catClass(c)
+    s.textContent=c+' '+cnt
+    dist.appendChild(s)
+  })
+}
+function refreshHistory(){
+  fetch('/api/history?limit=20').then(function(r){return r.json()}).then(function(d){
+    if(d.success){renderHistory(d.records||[])}
+  }).catch(function(){})
+  fetch('/api/stats').then(function(r){return r.json()}).then(function(d){
+    if(d.success){renderStats(d)}
+  }).catch(function(){})
+}
+
+zone.addEventListener('click',function(){fi.click()})
+zone.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}})
+zone.addEventListener('dragover',function(e){e.preventDefault();this.classList.add('dragover')})
+zone.addEventListener('dragleave',function(){this.classList.remove('dragover')})
+zone.addEventListener('drop',function(e){
+  e.preventDefault();this.classList.remove('dragover')
+  if(e.dataTransfer.files.length>0){fi.files=e.dataTransfer.files;handleFile()}
+})
+fi.addEventListener('change',handleFile)
+
+function handleFile(){
+  var f=fi.files[0];if(!f)return
+  es.style.display='none'
+  ra.style.display='none';se.style.display='none'
+  ms.style.display='none';rdb.style.display='none'
+  resetReportPanel('已选择图片，点击「开始检测」生成分析报告')
+  currentUploadPath='';currentReportURL='';currentSummaryURL=''
+  var r=new FileReader()
+  r.onload=function(e){
+    oi.src=e.target.result
+    pg.style.display='grid'
+    db.disabled=false;db.style.display='inline-flex'
+    ri.src=''
+  }
+  r.readAsDataURL(f)
+  live('已选择图片 '+(f.name||''))
+}
+
+function runDetect(){
+  var f=fi.files[0]
+  if(!f){toast('请选择图片','error');return}
+  showScan('正在分析裂隙结构',oi.src)
+  db.disabled=true;se.style.display='none'
+  ra.style.display='none';ms.style.display='none'
+  resetReportPanel()
+
+  var fd=new FormData();fd.append('file',f)
+  fetch('/api/detect',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(d){
+    if(!d.success)throw new Error(d.error||'检测失败')
+    hideScan()
+    showResults(d)
+    currentUploadPath=d.upload_path||''
+    rdb.style.display='inline-flex'
+    refreshHistory()
+    toast('检测完成','success')
+  }).catch(function(err){
+    hideScan()
+    db.disabled=false;ra.style.display='none'
+    se.style.display='block';se.innerHTML='<svg class="ico"><use href="#i-alert"/></svg><span></span>'
+    se.querySelector('span').textContent=err.message
+    toast(err.message,'error')
+  })
+}
+
+function reDetect(){
+  if(!currentUploadPath){toast('没有可重新检测的图片','error');return}
+  showScan('正在重新分析',oi.src)
+  se.style.display='none'
+  ra.style.display='none';ms.style.display='none'
+  resetReportPanel()
+  rdb.disabled=true
+
+  fetch('/api/redetect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({upload_path:currentUploadPath})})
+  .then(function(r){return r.json()}).then(function(d){
+    if(!d.success)throw new Error(d.error||'重新检测失败')
+    hideScan()
+    showResults(d)
+    rdb.disabled=false
+    refreshHistory()
+    toast('重新检测完成','success')
+  }).catch(function(err){
+    hideScan()
+    rdb.disabled=false
+    se.style.display='block';se.innerHTML='<svg class="ico"><use href="#i-alert"/></svg><span></span>'
+    se.querySelector('span').textContent=err.message
+    toast(err.message,'error')
+  })
+}
+
+function showResults(d){
+  ra.style.display='block'
+  var sv=d.severity_score||0
+  var cat=d.category||'-'
+
+  rb.innerHTML='<span class="badge '+catClass(cat)+'">'+esc(cat)+'</span>'
+  $('resCategory').textContent=cat;$('resCategory').className='badge '+catClass(cat)
+  $('resSeverity').textContent=sv.toFixed(1)
+  $('resSegments').textContent=d.total_separated_cracks||0
+  $('resRegions').textContent=d.num_detections||0
+
+  var bar=$('sevBar')
+  bar.style.width=Math.min(sv,100)+'%'
+  bar.style.background=sevColor(sv)
+
+  if(d.result_image){ri.src=d.result_image+'?t='+Date.now()}
+
+  /* 检测场景（可能为空：CPU 模式或识别失败时不显示） */
+  var sc=d.scene||null
+  var sm=$('sceneMetric')
+  if(sc&&sc.label){
+    sm.style.display='block'
+    var conf=(sc.confidence==null)?null:Number(sc.confidence)
+    var badge=$('resScene')
+    badge.textContent=sc.label
+    badge.className='badge '+(conf==null?'badge-gray':(conf>=0.6?'badge-blue':(conf>=0.4?'badge-amber':'badge-gray')))
+    badge.title=[sc.label,sc.sub_scene,sc.material,sc.evidence].filter(Boolean).join(' · ')
+    var subParts=[]
+    if(sc.sub_scene)subParts.push(sc.sub_scene)
+    subParts.push('置信度 '+(conf==null?'-':conf.toFixed(2)))
+    $('resSceneSub').textContent=subParts.join(' · ')
+  }else{
+    sm.style.display='none'
+  }
+  if(sc&&sc.scale_note){
+    $('sceneNote').style.display='flex'
+    $('sceneNote').innerHTML='<svg class="ico"><use href="#i-info"/></svg><span></span>'
+    $('sceneNote').querySelector('span').textContent=sc.scale_note
+  }else{
+    $('sceneNote').style.display='none'
+  }
+
+  mb.innerHTML='';ms.style.display='none'
+  var cnt=0
+  ;(d.detections||[]).forEach(function(det){
+    var cracks=(det.separation&&det.separation.cracks)||[]
+    cracks.forEach(function(c){
+      cnt++;var tr=document.createElement('tr')
+      tr.innerHTML='<td>'+cnt+'</td><td>'+c.width_mm+' mm</td><td>'+c.length_mm+' mm</td><td>'+c.dip_angle_deg+'°</td><td>'+(c.method||'-')+'</td>'
+      mb.appendChild(tr)
+    })
+  })
+  if(cnt>0)ms.style.display='block'
+
+  if(d.report_url||d.summary_url){
+    currentReportURL=d.report_url||''
+    currentSummaryURL=d.summary_url||''
+    setReportMode(rptMode)
+  }
+  live('检测完成：'+cat+'，严重度 '+sv.toFixed(1)+'，共 '+cnt+' 段裂隙')
+}
+
+db.addEventListener('click',runDetect)
+rdb.addEventListener('click',reDetect)
+
+rptOpen.addEventListener('click',function(){
+  var u=currentReportLink()
+  if(u)window.open(u,'_blank')
+})
+rptDownload.addEventListener('click',function(){
+  var u=downloadUrl(currentReportLink())
+  if(!u){toast('暂无可下载的报告','info');return}
+  window.location.href=u
+  toast('正在下载报告（HTML，可直接打印为 PDF）','success')
+  live('已开始下载检测报告')
+})
+
+$('modeDetailed').addEventListener('click',function(){setReportMode('detailed')})
+$('modeSummary').addEventListener('click',function(){setReportMode('summary')})
+
+rptExpand.addEventListener('click',function(){
+  rptExpanded=!rptExpanded
+  fitReportFrame()
+  if(rptExpanded&&rc.scrollIntoView)rc.scrollIntoView({behavior:'smooth',block:'start'})
+})
+window.addEventListener('resize',fitReportFrame)
+
+refreshHistory()
+
+/* Enter 快捷键：仅在图片页且未聚焦输入控件时触发 */
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Enter')return
+  var t=e.target||{}
+  var tag=(t.tagName||'').toLowerCase()
+  if(tag==='input'||tag==='select'||tag==='textarea'||tag==='button'||tag==='a')return
+  if(db.disabled||db.style.display==='none'||$('imagePanel').style.display==='none')return
+  runDetect()
+})
+
+/* ===================== 页面初始化 ===================== */
+var CURRENT_PAGE='{{ page|default("image") }}'
+function initPage(){
+  var page=(CURRENT_PAGE==='video')?'video':(CURRENT_PAGE==='camera')?'camera':'image'
+  $('imagePanel').style.display=(page==='image')?'block':'none'
+  $('videoPanel').style.display=(page==='video')?'block':'none'
+  $('cameraPanel').style.display=(page==='camera')?'block':'none'
+  /* 右侧报告栏：每个模式只显示自己那一份报告面板 */
+  $('imageRptPanel').style.display=(page==='image')?'block':'none'
+  $('videoRptPanel').style.display=(page==='video')?'block':'none'
+  $('camRptPanel').style.display=(page==='camera')?'block':'none'
+  var map={image:'tabImage',video:'tabVideo',camera:'tabCamera'}
+  Object.keys(map).forEach(function(k){
+    var el=$(map[k])
+    var on=(k===page)
+    el.classList.toggle('active',on)
+    if(on)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')
+  })
+}
+initPage()
+
+/* ===================== Lightbox ===================== */
+function openLightbox(src,cap){
+  $('lightboxImg').src=src
+  $('lightboxCap').textContent=cap||''
+  $('lightbox').classList.add('open')
+}
+function closeLightbox(){
+  $('lightbox').classList.remove('open')
+  $('lightboxImg').src=''
+}
+$('lightboxClose').addEventListener('click',closeLightbox)
+$('lightbox').addEventListener('click',function(e){
+  if(e.target===this){closeLightbox()}
+})
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'){closeLightbox()}
+})
+
+/* ===================== 视频抽帧检测 ===================== */
+var vz=$('videoZone'),vi=$('videoInput'),vdb=$('videoDetectBtn'),vsb=$('videoStopBtn')
+var vInfo=$('videoInfo'),vErr=$('videoError')
+var vEmpty=$('videoEmptyState'),vDisplay=$('videoDisplayArea')
+var vFrame=$('videoFrame'),vProgBar=$('videoProgressBar'),vProgBar2=$('videoProgressBar2')
+var vProgWrap=$('videoProgressWrap')
+var currentVideoPath=''
+var videoES=null
+
+vz.addEventListener('click',function(){vi.click()})
+vz.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();vi.click()}})
+vz.addEventListener('dragover',function(e){e.preventDefault();this.classList.add('dragover')})
+vz.addEventListener('dragleave',function(){this.classList.remove('dragover')})
+vz.addEventListener('drop',function(e){
+  e.preventDefault();this.classList.remove('dragover')
+  if(e.dataTransfer.files.length>0){vi.files=e.dataTransfer.files;handleVideoFile()}
+})
+vi.addEventListener('change',handleVideoFile)
+
+function handleVideoFile(){
+  var f=vi.files[0];if(!f)return
+  vErr.style.display='none';vInfo.style.display='none';vDisplay.style.display='none';vEmpty.style.display='block'
+  vdb.disabled=true;vsb.style.display='none';vProgWrap.style.display='none'
+
+  var fd=new FormData();fd.append('file',f)
+  var originalLabel=vdb.innerHTML
+  vdb.textContent='上传中…';vdb.disabled=true
+
+  fetch('/api/video/upload',{method:'POST',body:fd}).then(function(r){return r.json()})
+  .then(function(d){
+    if(!d.success)throw new Error(d.error||'上传失败')
+    currentVideoPath=d.video_path
+    $('vRes').textContent=d.width+'×'+d.height
+    $('vFps').textContent=d.fps+' fps'
+    $('vTotal').textContent=d.total_frames
+    $('vDuration').textContent=d.duration+'s'
+    vInfo.style.display='flex'
+    vdb.innerHTML=originalLabel;vdb.disabled=false
+    toast('视频上传成功','success')
+  }).catch(function(err){
+    vdb.innerHTML=originalLabel;vdb.disabled=true
+    vErr.style.display='block';vErr.innerHTML='<svg class="ico"><use href="#i-alert"/></svg><span></span>'
+    vErr.querySelector('span').textContent=err.message
+    toast(err.message,'error')
+  })
+}
+
+function startVideoDetect(){
+  if(!currentVideoPath){toast('请先上传视频','error');return}
+  var interval=$('intervalSelect').value
+  var url='/api/video/stream?video_path='+encodeURIComponent(currentVideoPath)+'&interval='+interval+'&conf=0.25'
+
+  vdb.disabled=true;vsb.style.display='inline-flex'
+  vErr.style.display='none';vEmpty.style.display='none';vDisplay.style.display='block'
+  vProgWrap.style.display='block';vProgBar.style.width='0%';vProgBar2.style.width='0%'
+  resetVideoRpt()
+
+  if(videoES){videoES.close()}
+  videoES=new EventSource(url)
+
+  videoES.onmessage=function(ev){
+    var d=JSON.parse(ev.data)
+    if(d.error){
+      videoES.close();videoES=null
+      vErr.style.display='block';vErr.innerHTML='<svg class="ico"><use href="#i-alert"/></svg><span></span>'
+      vErr.querySelector('span').textContent=d.error
+      vdb.disabled=false;vsb.style.display='none';vProgWrap.style.display='none'
+      return
+    }
+    if(d.done){
+      videoES.close();videoES=null
+      vdb.disabled=false;vsb.style.display='none'
+      vProgBar.style.width='100%';vProgBar2.style.width='100%'
+      $('vProgressText').textContent='100% 完成'
+      $('vInferenceText').textContent='平均 '+d.avg_fps+' FPS'
+      finishVideoReport(d.report_url,d.frame_manifest)
+      var detRate=d.total_processed>0?((d.detected_frames/d.total_processed)*100).toFixed(1):0
+      toast('检测完成：处理 '+d.total_processed+' 帧，检出 '+d.detected_frames+' 帧（'+detRate+'%）','success')
+      return
+    }
+    vFrame.src='data:image/jpeg;base64,'+d.image
+    $('frameBadge').textContent='帧 '+d.frame_idx+' / '+d.total_frames
+    $('detBadge').textContent='检测: '+d.num_detections
+    $('detBadge').style.color=d.num_detections>0?'var(--accent-green)':'var(--text-muted)'
+
+    $('vProcessed').textContent=d.processed
+    $('vDetected').textContent=d.detected_frames
+    $('vTotalDet').textContent=d.total_detections
+    $('vAvgFps').textContent=d.avg_fps
+
+    updateVideoRpt(d)
+
+    vProgBar.style.width=d.progress+'%';vProgBar2.style.width=d.progress+'%'
+    $('vProgressText').textContent=d.progress+'%'
+    $('vInferenceText').textContent=d.inference_ms+' ms/帧'
+
+    var vb=$('videoBadge')
+    if(d.num_detections>0){
+      vb.innerHTML='<span class="badge badge-red">检出 '+d.num_detections+'</span>'
+    }else{
+      vb.innerHTML='<span class="badge badge-gray">无检出</span>'
+    }
+  }
+
+  videoES.onerror=function(){
+    videoES.close();videoES=null
+    vdb.disabled=false;vsb.style.display='none'
+    toast('视频流连接中断','error')
+  }
+}
+
+function stopVideoDetect(){
+  if(videoES){videoES.close();videoES=null}
+  vdb.disabled=false;vsb.style.display='none'
+  toast('已停止检测，正在整理报告…','info')
+  // 停止时后端仍在生成报告，轮询 /api/video/status 拿到报告与逐帧数据
+  pollVideoReportAfterStop(0)
+}
+function pollVideoReportAfterStop(tries){
+  fetch('/api/video/status').then(function(r){return r.json()}).then(function(d){
+    if(d.available&&d.report_url){
+      finishVideoReport(d.report_url,d.frame_manifest||'')
+      toast('已停止检测，报告已生成','success')
+    }else if(tries<10){
+      setTimeout(function(){pollVideoReportAfterStop(tries+1)},400)
+    }else{
+      toast('已停止检测','info')
+    }
+  }).catch(function(){
+    if(tries<10){
+      setTimeout(function(){pollVideoReportAfterStop(tries+1)},400)
+    }else{
+      toast('已停止检测','info')
+    }
+  })
+}
+
+var videoReportURL=''
+function showVideoRptBody(){
+  $('videoRptEmpty').style.display='none'
+  $('videoRptBody').style.display='block'
+}
+function sevColorClass(cat){
+  if(cat==='危急')return'sev-crisis'
+  if(cat==='严重')return'sev-severe'
+  if(cat==='中等')return'sev-mid'
+  if(cat==='轻微')return'sev-mild'
+  return''
+}
+var videoManifest=''
+function addVideoEvent(d){
+  var box=$('vrEvents')
+  var empty=box.querySelector('.rpt-empty')
+  if(empty){empty.remove()}
+  var cat=d.category||sevText(d.severity_score||0)
+  var s=document.createElement('div');s.className='rpt-event '+sevColorClass(cat)
+  s.setAttribute('data-frame',String(d.frame_idx))
+  s.setAttribute('data-cat',cat)
+  s.setAttribute('data-score',String(d.severity_score||0))
+  s.title='点击查看该帧裂隙报告'
+  var t=document.createElement('span');t.className='ts'
+  var now=new Date();t.textContent=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2)+':'+('0'+now.getSeconds()).slice(-2)
+  s.appendChild(t)
+  var row=document.createElement('div');row.className='ev-row'
+  var f=document.createElement('span');f.className='frameno';f.textContent='帧 #'+d.frame_idx
+  row.appendChild(f)
+  var b=document.createElement('span');b.className='badge '+catClass(cat)
+  b.textContent=cat+'  '+String(d.severity_score||0)
+  row.appendChild(b)
+  s.appendChild(row)
+  var dim=document.createElement('div');dim.className='dim'
+  dim.textContent='检出 '+d.num_detections+' 处 · 置信度 '+d.avg_conf
+  s.appendChild(dim)
+  s.addEventListener('click',function(){showVideoFrameReport(Number(this.getAttribute('data-frame')))})
+  box.insertBefore(s,box.firstChild)
+  var cnt=$('vrEventCount');cnt.textContent=box.children.length+' 条'
+}
+function showVideoFrameReport(frameIdx){
+  if(!videoManifest){toast('帧报告暂不可用：未生成逐帧数据','info');return}
+  $('vrOverview').style.display='none'
+  $('vrFrameView').style.display='block'
+  $('vrFrameTitle').textContent='帧 #'+frameIdx+' 裂隙报告'
+  var themeEl=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'
+  $('vrFrameIframe').src='/api/video/frame_report?manifest='+encodeURIComponent(videoManifest)+
+    '&frame='+frameIdx+'&embed=1&theme='+themeEl
+}
+$('vrFrameBack').addEventListener('click',hideVideoFrameView)
+function hideVideoFrameView(){
+  $('vrFrameView').style.display='none'
+  $('vrOverview').style.display='block'
+}
+function updateVideoRpt(d){
+  showVideoRptBody()
+  $('vrProcessed').textContent=d.processed
+  $('vrDetected').textContent=d.detected_frames
+  $('vrTotalDet').textContent=d.total_detections
+  var detRate=d.processed>0?((d.detected_frames/d.processed)*100).toFixed(1):0
+  $('vrRate').textContent=detRate+'%'
+  $('vrFps').textContent=d.avg_fps
+  if(d.num_detections>0){addVideoEvent(d)}
+}
+function finishVideoReport(reportURL,manifest){
+  videoReportURL=reportURL||''
+  videoManifest=manifest||''
+  if(videoReportURL){
+    showVideoRptBody()
+    $('videoRptOpen').style.display='inline-flex'
+    $('videoRptDownload').style.display='inline-flex'
+  }
+}
+$('videoRptOpen').addEventListener('click',function(){
+  if(videoReportURL)window.open(videoReportURL,'_blank')
+})
+$('videoRptDownload').addEventListener('click',function(){
+  if(!videoReportURL){toast('暂无可下载的报告','info');return}
+  window.location.href=downloadUrl(videoReportURL)
+  toast('正在下载监控报告','success')
+})
+function resetVideoRpt(){
+  videoReportURL=''
+  videoManifest=''
+  hideVideoFrameView()
+  $('vrFrameIframe').src='about:blank'
+  $('videoRptEmpty').style.display='block'
+  $('videoRptBody').style.display='none'
+  $('videoRptOpen').style.display='none'
+  $('videoRptDownload').style.display='none'
+  $('vrEvents').innerHTML='<div class="rpt-empty">暂无检出事件</div>'
+  $('vrEventCount').textContent='0 条'
+}
+
+vdb.addEventListener('click',startVideoDetect)
+vsb.addEventListener('click',stopVideoDetect)
+
+/* ===================== 摄像头实时监控 ===================== */
+var csb=$('camStartBtn'),cpb=$('camStopBtn')
+var cEmpty=$('camEmptyState'),cDisplay=$('camDisplayArea'),cErr=$('camError')
+var cFrame=$('camFrame')
+var camES=null
+var currentCamId=0
+
+function startCamera(){
+  currentCamId=$('camIdSelect').value
+  var interval=$('camIntervalSelect').value
+  var url='/api/camera/stream?camera_id='+currentCamId+'&interval='+interval+'&conf=0.25'
+
+  csb.disabled=true;cpb.style.display='inline-flex'
+  cErr.style.display='none';cEmpty.style.display='none';cDisplay.style.display='block'
+  resetCamRpt()
+
+  if(camES){camES.close()}
+  camES=new EventSource(url)
+
+  camES.onmessage=function(ev){
+    var d=JSON.parse(ev.data)
+    if(d.error){
+      camES.close();camES=null
+      cErr.style.display='block';cErr.innerHTML='<svg class="ico"><use href="#i-alert"/></svg><span></span>'
+      cErr.querySelector('span').textContent=d.error
+      csb.disabled=false;cpb.style.display='none'
+      fetch('/api/camera/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({camera_id:parseInt(currentCamId)})})
+      return
+    }
+    if(d.done){
+      camES.close();camES=null
+      csb.disabled=false;cpb.style.display='none'
+      $('camBadge').innerHTML='<span class="badge badge-gray">已停止</span>'
+      finishCamReport(d.report_url)
+      return
+    }
+
+    cFrame.src='data:image/jpeg;base64,'+d.image
+    $('camFrameBadge').textContent='帧 #'+d.processed
+    $('camDetBadge').textContent='检测: '+d.num_detections
+    $('camDetBadge').style.color=d.num_detections>0?'var(--accent-green)':'var(--text-muted)'
+
+    $('cProcessed').textContent=d.processed
+    $('cDetected').textContent=d.detected_frames
+    $('cTotalDet').textContent=d.total_detections
+    $('cAvgFps').textContent=d.avg_fps
+    $('cInferenceText').textContent=d.inference_ms+' ms/帧'
+
+    updateCamRpt(d)
+
+    var detRate=d.processed>0?((d.detected_frames/d.processed)*100).toFixed(1):0
+    $('cDetRateText').textContent='检出率: '+detRate+'%'
+
+    var cb=$('camBadge')
+    if(d.num_detections>0){
+      cb.innerHTML='<span class="badge badge-red">检出 '+d.num_detections+'</span>'
+    }else{
+      cb.innerHTML='<span class="badge badge-gray">监控中</span>'
+    }
+  }
+
+  camES.onerror=function(){
+    camES.close();camES=null
+    csb.disabled=false;cpb.style.display='none'
+    toast('摄像头流连接中断','error')
+  }
+}
+
+var camReportURL=''
+function showCamRptBody(){
+  $('camRptEmpty').style.display='none'
+  $('camRptBody').style.display='block'
+}
+function addCamEvent(d){
+  var box=$('crEvents')
+  var empty=box.querySelector('.rpt-empty')
+  if(empty){empty.remove()}
+  var s=document.createElement('div');s.className='rpt-event'
+  var t=document.createElement('span');t.className='ts'
+  var now=new Date();t.textContent=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2)+':'+('0'+now.getSeconds()).slice(-2)
+  s.appendChild(t)
+  var f=document.createElement('div');f.className='frameno';f.textContent='帧 #'+d.processed
+  s.appendChild(f)
+  var dim=document.createElement('div');dim.className='dim'
+  dim.textContent='检出 '+d.num_detections+' 处 · 置信度 '+d.avg_conf
+  s.appendChild(dim)
+  box.insertBefore(s,box.firstChild)
+  var cnt=$('crEventCount');cnt.textContent=box.children.length+' 条'
+}
+function updateCamRpt(d){
+  showCamRptBody()
+  $('crProcessed').textContent=d.processed
+  $('crDetected').textContent=d.detected_frames
+  $('crTotalDet').textContent=d.total_detections
+  var detRate=d.processed>0?((d.detected_frames/d.processed)*100).toFixed(1):0
+  $('crRate').textContent=detRate+'%'
+  $('crFps').textContent=d.avg_fps
+  if(d.num_detections>0){addCamEvent(d)}
+}
+function finishCamReport(reportURL){
+  camReportURL=reportURL||''
+  if(camReportURL){
+    showCamRptBody()
+    $('camRptOpen').style.display='inline-flex'
+    $('camRptDownload').style.display='inline-flex'
+  }
+}
+$('camRptOpen').addEventListener('click',function(){
+  if(camReportURL)window.open(camReportURL,'_blank')
+})
+$('camRptDownload').addEventListener('click',function(){
+  if(!camReportURL){toast('暂无可下载的报告','info');return}
+  window.location.href=downloadUrl(camReportURL)
+  toast('正在下载监控报告','success')
+})
+function resetCamRpt(){
+  camReportURL=''
+  $('camRptEmpty').style.display='block'
+  $('camRptBody').style.display='none'
+  $('camRptOpen').style.display='none'
+  $('camRptDownload').style.display='none'
+  $('crEvents').innerHTML='<div class="rpt-empty">暂无检出事件</div>'
+  $('crEventCount').textContent='0 条'
+}
+
+function stopCamera(){
+  if(camES){camES.close();camES=null}
+  fetch('/api/camera/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({camera_id:parseInt(currentCamId)})})
+  csb.disabled=false;cpb.style.display='none'
+  $('camBadge').innerHTML='<span class="badge badge-gray">已停止</span>'
+  toast('已停止监控','info')
+}
+
+csb.addEventListener('click',startCamera)
+cpb.addEventListener('click',stopCamera)
+</script>
+</body>
+</html>

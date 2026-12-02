@@ -1,0 +1,85 @@
+# 裂隙严重度分级阈值配置
+#
+# 系统输出 5 级分类：无裂隙 / 轻微 / 中等 / 严重 / 危急。
+# 该词表被 src/trust 的可信性路由（router.py）与 VLM 提示词
+# （semantic_c2.py、qwen_auditor.py）引用，因此各 profile 只调整阈值，
+# 不允许改等级名称。
+#
+# 单位：width_mm 毫米，avg_length_mm 毫米，segments 段。
+# 取 null 表示该规则在当前 profile 中不启用。
+#
+# 切换方式（环境变量）：
+#   CRACKSIGHT_SEVERITY_PROFILE=pavement_jtg5210
+#   CRACKSIGHT_SEVERITY_CONFIG=<自定义配置路径>
+
+default_profile: project_default
+
+profiles:
+  project_default:
+    label: 项目自定快速筛查阈值
+    basis: 项目自定（非规范值）
+    basis_detail: >-
+      由项目在工程实践中确定的初筛阈值，不对应任何具体规范条文。
+      对外出具正式检测报告时应改用规范口径的 profile。
+    width_mm:
+      mid: 1.0
+      severe: 2.0
+      critical: 5.0
+    segments:
+      mid: 3
+      severe: 6
+      critical: 10
+    avg_length_mm:
+      mid: 20.0
+      severe: 50.0
+
+  pavement_jtg5210:
+    label: 公路水泥混凝土路面裂缝分级
+    basis: JTG 5210—2018 第 5.3.2 条
+    basis_detail: >-
+      水泥混凝土路面板块裂缝按主要裂缝宽度分级：轻度小于 3 mm，
+      中度 3～10 mm，重度大于 10 mm。该标准以宽度为唯一判据，
+      不使用迹长与分离段数，因此本 profile 关闭后两类规则。
+      标准原文为"轻/中/重"三级，此处映射为本系统的
+      "轻微/严重/危急"，"中等"不启用。
+    width_mm:
+      mid: 3.0
+      severe: 3.0
+      critical: 10.0
+    segments:
+      mid: null
+      severe: null
+      critical: null
+    avg_length_mm:
+      mid: null
+      severe: null
+
+references:
+  - standard: JTG 5210—2018《公路技术状况评定标准》
+    clause: 第 5.3.2 条
+    status: 已核实
+    detail: >-
+      2019 年 5 月 1 日施行，替代 JTG H20—2007。第 5.3.2 条规定水泥混凝土
+      路面板块裂缝按主要裂缝宽度分为轻度（<3 mm）、中度（3～10 mm）、
+      重度（>10 mm）。
+    verified_from: 交通运输部政府信息公开平台发布的行业标准原文（xxgk.mot.gov.cn）
+
+  - standard: GB 50292—2015《民用建筑可靠性鉴定标准》
+    clause: 第 6.2.4 条
+    status: 条款已核实，限值表数值未取得原文
+    detail: >-
+      混凝土构件使用性按其裂缝宽度检测结果评定时，有计算值的情形按与
+      设计规范限值的比较评级；无计算值时按表 6.2.4-1 评级，并规定
+      "裂缝宽度应以表面量测的数值为准"。
+      表 6.2.4-1 为图片形式，未取得可核验的数值，故本配置不提供对应
+      profile，避免写入未经核实的限值。
+    verified_from: 住房和城乡建设部标准发布公告及标准正文（公开渠道）
+
+  - standard: GB 50010—2010（2024 年版）《混凝土结构设计规范》
+    clause: 第 3.4.5 条
+    status: 条款已核实，限值表数值未取得原文
+    detail: >-
+      最大裂缝宽度限值 ωlim 需按第 3.5.2 条环境类别查表 3.4.5 取值，
+      属设计验算口径，与现场检测分级口径不同。若要用于本系统，
+      需先按现行标准原文填写具体环境类别对应的限值。
+    verified_from: 住房和城乡建设部标准发布渠道

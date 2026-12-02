@@ -167,6 +167,13 @@ html{height:100%}
 .btn-group{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
 .opt-hint{font-family:var(--mono);font-size:.7rem;color:var(--text-muted);margin-top:8px;display:flex;align-items:center;gap:6px}
 
+/* ---------- 台账点位选择 ---------- */
+.site-pick{display:flex;align-items:center;gap:10px;margin-top:12px;padding:9px 12px;
+  background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius-sm);flex-wrap:wrap}
+.site-pick>label{font-size:.7rem;font-weight:700;color:var(--text-muted);white-space:nowrap}
+.site-pick select{flex:1;min-width:170px}
+.site-pick .pick-hint{font-family:var(--mono);font-size:.62rem;color:var(--text-muted);flex-basis:100%}
+
 /* ---------- 检测等待画面 ---------- */
 .scan-overlay{
   display:none;position:fixed;inset:0;z-index:999;
@@ -531,6 +538,7 @@ tr:hover td{background:var(--accent-soft)}
     <a class="tab-btn" id="tabImage" href="/app/image"><span class="t-key">01</span> <svg class="ico"><use href="#i-image"/></svg> 图片检测</a>
     <a class="tab-btn" id="tabVideo" href="/app/video"><span class="t-key">02</span> <svg class="ico"><use href="#i-film"/></svg> 视频抽帧检测</a>
     <a class="tab-btn" id="tabCamera" href="/app/camera"><span class="t-key">03</span> <svg class="ico"><use href="#i-camera"/></svg> 摄像头实时监控</a>
+    <a class="tab-btn" href="/app/ledger"><span class="t-key">04</span> <svg class="ico"><use href="#i-list"/></svg> 病害台账</a>
   </nav>
 
   <div class="monitor-layout">
@@ -558,6 +566,15 @@ tr:hover td{background:var(--accent-soft)}
                 <div class="img-box-title">分割 / 骨架 / 量测</div>
                 <img id="resImg" src="" alt="裂隙检测与量测结果">
               </div>
+            </div>
+
+            <div class="site-pick">
+              <label for="siteSelect">归入病害台账</label>
+              <select id="siteSelect" aria-label="选择台账点位">
+                <option value="">不归入台账（仅本次检测）</option>
+              </select>
+              <a class="btn btn-ghost btn-sm" href="/app/ledger"><svg class="ico"><use href="#i-list"/></svg> 管理点位</a>
+              <span class="pick-hint">选点位后，本次结果会与同一点位的历史检测串联成病害轨迹</span>
             </div>
 
             <div class="btn-group">
@@ -1199,6 +1216,36 @@ function refreshHistory(){
   fetch('/api/stats').then(function(r){return r.json()}).then(function(d){
     if(d.success){renderStats(d)}
   }).catch(function(){})
+  loadSiteOptions()
+}
+
+/* 台账点位下拉：检测时选中的点位会写进 FormData / JSON，由后端串成病害轨迹 */
+var siteOptionsLoaded=false
+function loadSiteOptions(){
+  var sel=$('siteSelect')
+  if(!sel)return Promise.resolve()
+  var prev=sel.value
+  return fetch('/api/ledger/sites').then(function(r){return r.json()}).then(function(d){
+    if(!d.success)return
+    var sites=d.sites||[]
+    sel.innerHTML='<option value="">不归入台账（仅本次检测）</option>'
+    sites.forEach(function(s){
+      var o=document.createElement('option')
+      o.value=s.id
+      o.textContent=s.name+(s.batch_count?('（'+s.batch_count+' 批次）'):'')
+      sel.appendChild(o)
+    })
+    if(prev&&sites.some(function(s){return s.id===prev}))sel.value=prev
+    siteOptionsLoaded=true
+  }).catch(function(){})
+}
+function currentSiteId(){
+  var sel=$('siteSelect')
+  return sel?sel.value:''
+}
+function ledgerToast(d,fallback){
+  if(d&&d.ledger){toast(fallback+'，已记入台账「'+d.ledger.site_name+'」','success')}
+  else{toast(fallback,'success')}
 }
 
 zone.addEventListener('click',function(){fi.click()})
@@ -1238,6 +1285,7 @@ function runDetect(){
   resetReportPanel()
 
   var fd=new FormData();fd.append('file',f)
+  var sid=currentSiteId();if(sid)fd.append('site_id',sid)
   fetch('/api/detect',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(d){
     if(!d.success)throw new Error(d.error||'检测失败')
     hideScan()
@@ -1245,7 +1293,7 @@ function runDetect(){
     currentUploadPath=d.upload_path||''
     rdb.style.display='inline-flex'
     refreshHistory()
-    toast('检测完成','success')
+    ledgerToast(d,'检测完成')
   }).catch(function(err){
     hideScan()
     db.disabled=false;ra.style.display='none'
@@ -1263,14 +1311,14 @@ function reDetect(){
   resetReportPanel()
   rdb.disabled=true
 
-  fetch('/api/redetect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({upload_path:currentUploadPath})})
+  fetch('/api/redetect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({upload_path:currentUploadPath,site_id:currentSiteId()})})
   .then(function(r){return r.json()}).then(function(d){
     if(!d.success)throw new Error(d.error||'重新检测失败')
     hideScan()
     showResults(d)
     rdb.disabled=false
     refreshHistory()
-    toast('重新检测完成','success')
+    ledgerToast(d,'重新检测完成')
   }).catch(function(err){
     hideScan()
     rdb.disabled=false
@@ -1397,6 +1445,7 @@ function initPage(){
     el.classList.toggle('active',on)
     if(on)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')
   })
+  loadSiteOptions()
 }
 initPage()
 

@@ -25,26 +25,92 @@ import time
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from functools import lru_cache
 from hashlib import md5
+from pathlib import Path
 from threading import RLock
 from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
+import yaml
 
 from src.audit.report_generator import build_markdown_report, build_summary_markdown_report, prepare_vlm_reports
 from src.measurement.crack_measurement import batch_measure_advanced
 
 
-def classify_detection(detections: List[Dict[str, Any]], total_separated: int) -> Dict[str, Any]:
+_SEVERITY_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "severity_standards.yaml"
+
+# 配置文件缺失时的兜底阈值，与本项目历史行为完全一致，保证检测链路不中断。
+_BUILTIN_SEVERITY_PROFILE: Dict[str, Any] = {
+    "name": "builtin",
+    "label": "项目自定快速筛查阈值",
+    "basis": "项目自定（非规范值）",
+    "width_mm": {"mid": 1.0, "severe": 2.0, "critical": 5.0},
+    "segments": {"mid": 3, "severe": 6, "critical": 10},
+    "avg_length_mm": {"mid": 20.0, "severe": 50.0},
+}
+
+
+@lru_cache(maxsize=1)
+def active_severity_profile() -> Dict[str, Any]:
+    """
+    读取 ``configs/severity_standards.yaml`` 中启用的分级阈值 profile。
+
+    环境变量：
+        CRACKSIGHT_SEVERITY_CONFIG   配置文件路径
+        CRACKSIGHT_SEVERITY_PROFILE  要启用的 profile 名称
+
+    每条阈值都在配置里标注了规范出处；没有规范依据的阈值会被明确标为
+    "项目自定（非规范值）"，避免在报告里给出无法追溯的分级理由。
+    """
+    path = Path(os.environ.get("CRACKSIGHT_SEVERITY_CONFIG", str(_SEVERITY_CONFIG_PATH)))
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+    except (OSError, yaml.YAMLError):
+        return dict(_BUILTIN_SEVERITY_PROFILE)
+
+    name = os.environ.get("CRACKSIGHT_SEVERITY_PROFILE") or data.get("default_profile")
+    profile = (data.get("profiles") or {}).get(name)
+    if not isinstance(profile, dict):
+        return dict(_BUILTIN_SEVERITY_PROFILE)
+    return {**profile, "name": name}
+
+
+def _threshold(profile: Dict[str, Any], section: str, key: str) -> float:
+    """取阈值；null 表示该规则不启用，返回 +inf 使其永不触发。"""
+    value = (profile.get(section) or {}).get(key)
+    return float("inf") if value is None else float(value)
+
+
+def classify_detection(
+    detections: List[Dict[str, Any]],
+    total_separated: int,
+    profile: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Bucket a detection result into 无裂隙 / 轻微 / 中等 / 严重 / 危急.
 
     (Moved out of web/app.py so the engine, the CLI and the tests share one
     implementation instead of three copies of the same thresholds.)
+
+    阈值来自 ``configs/severity_standards.yaml`` 的 profile，因此同一套代码
+    可以在"项目自定初筛口径"和"规范口径"之间切换。返回值的 ``reason``
+    末尾会带上分级依据，随报告一起输出。
     """
+    prof = profile or active_severity_profile()
+    basis = prof.get("basis") or "项目自定（非规范值）"
+    profile_name = prof.get("name", "")
+
     if not detections:
-        return {"category": "无裂隙", "severity_score": 0.0, "reason": "未检测到裂隙区域"}
+        return {
+            "category": "无裂隙",
+            "severity_score": 0.0,
+            "reason": f"未检测到裂隙区域；分级依据：{basis}",
+            "basis": basis,
+            "profile": profile_name,
+        }
 
     max_width = max_length = 0.0
     total_width = total_length = 0.0
@@ -63,30 +129,39 @@ def classify_detection(detections: List[Dict[str, Any]], total_separated: int) -
     avg_w = total_width / count if count else 0
     avg_l = total_length / count if count else 0
 
+    width_critical = _threshold(prof, "width_mm", "critical")
+    width_severe = _threshold(prof, "width_mm", "severe")
+    width_mid = _threshold(prof, "width_mm", "mid")
+    segments_critical = _threshold(prof, "segments", "critical")
+    segments_severe = _threshold(prof, "segments", "severe")
+    segments_mid = _threshold(prof, "segments", "mid")
+    length_severe = _threshold(prof, "avg_length_mm", "severe")
+    length_mid = _threshold(prof, "avg_length_mm", "mid")
+
     cat = "轻微"
     parts: List[str] = []
-    if max_width >= 5.0 or total_separated >= 10:
+    if max_width >= width_critical or total_separated >= segments_critical:
         cat = "危急"
-        if max_width >= 5.0:
-            parts.append(f"最大宽度 {max_width:.2f}mm >= 5mm")
-        if total_separated >= 10:
-            parts.append(f"分离段数 {total_separated} >= 10")
-    elif max_width >= 2.0 or total_separated >= 6 or avg_l >= 50.0:
+        if max_width >= width_critical:
+            parts.append(f"最大宽度 {max_width:.2f}mm ≥ {width_critical:g}mm")
+        if total_separated >= segments_critical:
+            parts.append(f"分离段数 {total_separated} ≥ {segments_critical:g}")
+    elif max_width >= width_severe or total_separated >= segments_severe or avg_l >= length_severe:
         cat = "严重"
-        if max_width >= 2.0:
-            parts.append(f"最大宽度 {max_width:.2f}mm >= 2mm")
-        if total_separated >= 6:
-            parts.append(f"分离段数 {total_separated} >= 6")
-        if avg_l >= 50.0:
-            parts.append(f"平均长度 {avg_l:.2f}mm >= 50mm")
-    elif max_width >= 1.0 or total_separated >= 3 or avg_l >= 20.0:
+        if max_width >= width_severe:
+            parts.append(f"最大宽度 {max_width:.2f}mm ≥ {width_severe:g}mm")
+        if total_separated >= segments_severe:
+            parts.append(f"分离段数 {total_separated} ≥ {segments_severe:g}")
+        if avg_l >= length_severe:
+            parts.append(f"平均长度 {avg_l:.2f}mm ≥ {length_severe:g}mm")
+    elif max_width >= width_mid or total_separated >= segments_mid or avg_l >= length_mid:
         cat = "中等"
-        if max_width >= 1.0:
-            parts.append(f"最大宽度 {max_width:.2f}mm >= 1mm")
-        if total_separated >= 3:
-            parts.append(f"分离段数 {total_separated} >= 3")
-        if avg_l >= 20.0:
-            parts.append(f"平均长度 {avg_l:.2f}mm >= 20mm")
+        if max_width >= width_mid:
+            parts.append(f"最大宽度 {max_width:.2f}mm ≥ {width_mid:g}mm")
+        if total_separated >= segments_mid:
+            parts.append(f"分离段数 {total_separated} ≥ {segments_mid:g}")
+        if avg_l >= length_mid:
+            parts.append(f"平均长度 {avg_l:.2f}mm ≥ {length_mid:g}mm")
     else:
         parts.append(f"宽度{max_width:.2f}mm、长度{avg_l:.2f}mm、段数{total_separated}均低于阈值")
 
@@ -100,7 +175,9 @@ def classify_detection(detections: List[Dict[str, Any]], total_separated: int) -
     return {
         "category": cat,
         "severity_score": round(min(score, 100), 1),
-        "reason": "；".join(parts),
+        "reason": "；".join(parts) + f"；分级依据：{basis}",
+        "basis": basis,
+        "profile": profile_name,
     }
 
 

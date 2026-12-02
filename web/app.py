@@ -17,6 +17,7 @@ from src.trust.failure_injection import build_injection_suite, make_contradictor
 from src.trust.store import EvidenceStore
 from src.trust.batch_aggregate import check_batch_connectivity
 from src.audit.report_generator import prepare_vlm_reports
+from src.ledger import LedgerStore
 
 app = Flask(__name__, template_folder="../templates", static_folder="../static")
 _cors_origins = [
@@ -255,6 +256,39 @@ def make_history_record(filename, detections, total_separated, cls, report_url, 
         "scene_confidence": scene.get("confidence"),
     }
 
+# ---------- 病害台账（点位 → 检测批次 → 病害轨迹） ----------
+# 与 detection_history.json 的"按次流水账"并存：历史记录回答"这次检出什么"，
+# 台账回答"同一处病害这段时间怎么变"。台账写入失败不影响检测结果返回。
+LEDGER_FILE = str(_BASE / "logs" / "ledger.json")
+ledger_store = LedgerStore(LEDGER_FILE)
+
+
+def record_ledger_batch(site_id, filename, detections, outcome, image, source, original_image=None):
+    """把一次检测写入台账，返回台账摘要；未指定点位或写入失败时返回 None。"""
+    if not site_id:
+        return None
+    try:
+        cls = outcome.classification or {}
+        return ledger_store.record_batch(
+            site_id=site_id,
+            detections=detections,
+            image_width=int(image.shape[1]),
+            image_height=int(image.shape[0]),
+            filename=filename,
+            source=source,
+            original_image=original_image,
+            result_image=f"/results/{outcome.result_image}" if outcome.result_image else None,
+            report_url=outcome.report_url,
+            summary_url=outcome.summary_url,
+            category=cls.get("category"),
+            severity_score=cls.get("severity_score"),
+            classification_reason=cls.get("reason"),
+            scene=(outcome.scene or {}).get("label"),
+        )
+    except Exception as e:
+        print(f"Ledger record failed: {e}")
+        return None
+
 @app.errorhandler(413)
 def req_too_large(e):
     return jsonify({"error": "文件大小超过限制(最大16MB)"}), 413
@@ -292,6 +326,42 @@ def api_stats():
         c = r.get("category", "无裂隙")
         categories[c] = categories.get(c, 0) + 1
     return jsonify({"success": True, "total_detections": total, "categories": categories})
+
+# ---------- 病害台账 API ----------
+@app.route("/app/ledger")
+def app_ledger():
+    return render_template("ledger.html")
+
+
+@app.route("/api/ledger/sites", methods=["GET", "POST"])
+def api_ledger_sites():
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        try:
+            site = ledger_store.create_site(
+                data.get("name", ""),
+                data.get("stake", ""),
+                data.get("project", ""),
+                data.get("note", ""),
+            )
+        except ValueError as e:
+            return jsonify({"success": False, "error": str(e)}), 400
+        return jsonify({"success": True, "site": site})
+    return jsonify({"success": True, "sites": ledger_store.list_sites()})
+
+
+@app.route("/api/ledger/sites/<site_id>", methods=["GET", "DELETE"])
+def api_ledger_site(site_id):
+    if request.method == "DELETE":
+        ok = ledger_store.delete_site(site_id)
+        if not ok:
+            return jsonify({"success": False, "error": "点位不存在"}), 404
+        return jsonify({"success": True})
+    detail = ledger_store.get_site(site_id)
+    if detail is None:
+        return jsonify({"success": False, "error": "点位不存在"}), 404
+    return jsonify({"success": True, **detail})
+
 
 @app.route("/")
 def index():
@@ -741,7 +811,12 @@ def detect():
     except Exception as e:
         print(f"History record failed: {e}")
 
-    return jsonify({"success":True,"num_detections":len(detections),"detections":detections,"total_separated_cracks":outcome.num_separated_cracks,"scale_mm_per_px":SCALE_MM_PER_PX,"result_image":f"/results/{outcome.result_image}","original_image":f"/uploads/{filename}","upload_path":upload_path,"category":cls["category"],"severity_score":cls["severity_score"],"classification_reason":cls["reason"],"scene":scene_dict,"report_url":outcome.report_url,"summary_url":outcome.summary_url})
+    ledger = record_ledger_batch(
+        (request.form.get("site_id") or "").strip(), file.filename, detections, outcome, img,
+        "上传检测", original_image=f"/uploads/{filename}",
+    )
+
+    return jsonify({"success":True,"num_detections":len(detections),"detections":detections,"total_separated_cracks":outcome.num_separated_cracks,"scale_mm_per_px":SCALE_MM_PER_PX,"result_image":f"/results/{outcome.result_image}","original_image":f"/uploads/{filename}","upload_path":upload_path,"category":cls["category"],"severity_score":cls["severity_score"],"classification_reason":cls["reason"],"scene":scene_dict,"report_url":outcome.report_url,"summary_url":outcome.summary_url,"ledger":ledger})
 
 @app.route("/api/redetect", methods=["POST"])
 def redetect():
@@ -771,7 +846,12 @@ def redetect():
     except Exception as e:
         print(f"History record failed on redetect: {e}")
 
-    return jsonify({"success":True,"num_detections":len(detections),"detections":detections,"total_separated_cracks":outcome.num_separated_cracks,"scale_mm_per_px":SCALE_MM_PER_PX,"result_image":f"/results/{outcome.result_image}","original_image":"","upload_path":upload_path,"category":cls["category"],"severity_score":cls["severity_score"],"classification_reason":cls["reason"],"scene":scene_dict,"report_url":outcome.report_url,"summary_url":outcome.summary_url})
+    ledger = record_ledger_batch(
+        (data.get("site_id") or "").strip(), os.path.basename(upload_path), detections, outcome, img,
+        "重新检测", original_image=f"/uploads/{os.path.basename(upload_path)}",
+    )
+
+    return jsonify({"success":True,"num_detections":len(detections),"detections":detections,"total_separated_cracks":outcome.num_separated_cracks,"scale_mm_per_px":SCALE_MM_PER_PX,"result_image":f"/results/{outcome.result_image}","original_image":"","upload_path":upload_path,"category":cls["category"],"severity_score":cls["severity_score"],"classification_reason":cls["reason"],"scene":scene_dict,"report_url":outcome.report_url,"summary_url":outcome.summary_url,"ledger":ledger})
 
 
 # ============================================================================

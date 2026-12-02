@@ -22,6 +22,7 @@
 - **智能分析**：可选使用本地 Qwen3-VL-2B 生成缺陷描述、风险评价和处置建议。
 - **自动分级与报告**：输出检测等级、量测表格和 Markdown 分析报告。
 - **多种输入方式**：支持单张图片、视频抽帧和摄像头实时监控。
+- **病害台账**：按点位归集检测批次，查看等级演变趋势与历史画面。
 - **历史记录**：保存检测结论并按等级汇总统计。
 - **本地运行**：核心检测和本地模型推理不依赖外网 API。
 
@@ -126,6 +127,8 @@ CRACKSIGHT_QWEN_PATH=Qwen/Qwen3-VL-2B-Instruct python run_server.py
 | `CRACKSIGHT_SCALE_MM_PER_PX` | 像素到毫米的标定系数 | `0.1` |
 | `CRACKSIGHT_VLM_DETAIL` | VLM 描述详细程度：`short` / `full` | `short` |
 | `CRACKSIGHT_CORS_ORIGINS` | 允许访问 API 的来源，逗号分隔 | 本地 5001 端口 |
+| `CRACKSIGHT_SEVERITY_PROFILE` | 分级阈值 profile 名称 | 配置文件中的默认 profile |
+| `CRACKSIGHT_SEVERITY_CONFIG` | 覆盖分级阈值配置文件路径 | `configs/severity_standards.yaml` |
 
 > 几何量测的毫米结果依赖比例尺标定。未针对相机、拍摄距离或图像进行标定时，应优先使用像素量测结果。
 
@@ -135,6 +138,7 @@ CRACKSIGHT_QWEN_PATH=Qwen/Qwen3-VL-2B-Instruct python run_server.py
 2. 上传图片或视频，点击“开始检测”。
 3. 查看分割结果、裂隙分级和各裂隙段的量测数据。
 4. 在右侧面板查看智能分析报告，或下载报告。
+5. 在“病害台账”中创建点位，选定点位后执行检测，即可按点位汇总批次与等级趋势。
 
 ## 主要 API
 
@@ -148,6 +152,9 @@ CRACKSIGHT_QWEN_PATH=Qwen/Qwen3-VL-2B-Instruct python run_server.py
 | POST | `/api/video/upload` | 上传视频 |
 | GET | `/api/video/stream` | 视频抽帧检测流 |
 | GET | `/api/camera/stream` | 摄像头检测流 |
+| GET | `/app/ledger` | 病害台账页面 |
+| GET/POST | `/api/ledger/sites` | 查询或创建巡检点位 |
+| GET/DELETE | `/api/ledger/sites/<site_id>` | 查看或删除点位 |
 | GET | `/view_report/<filename>` | 查看检测报告 |
 | GET | `/download_report/<filename>` | 下载检测报告 |
 
@@ -163,9 +170,11 @@ CrackSight/
 │   ├── measurement/              # 裂隙分离与几何量测
 │   ├── audit/                    # 语义分析与报告生成
 │   ├── scene/                    # 场景识别
+│   ├── ledger/                   # 病害台账与点位数据
 │   └── trust/                    # 可信性评估与证据记录
 ├── configs/
 │   ├── audit_prompts.yaml        # VLM 提示词
+│   ├── severity_standards.yaml   # 分级阈值口径
 │   └── scene_taxonomy.yaml       # 场景分类配置
 ├── templates/                      # 首页与检测页面
 ├── static/                       # 页面样式与图片资源

@@ -17,6 +17,7 @@ import numpy as np
 from typing import List, Dict, Tuple, Optional
 from dataclasses import dataclass, field
 from enum import Enum
+from collections import deque
 import math
 from skimage.morphology import skeletonize, thin
 from scipy import ndimage
@@ -152,9 +153,18 @@ class CrackSeparator:
         # Ensure binary
         binary = (mask > 0).astype(np.uint8)
 
-        # Clean up: remove small noise
-        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-        binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
+        # 清噪：3x3 开运算会把宽度 <= 2px 的裂隙整条抹掉（实测 2px 掩膜开运算后
+        # 只剩交叉处的一小段，导致迹长几乎归零）。改为删除面积过小的连通域，
+        # 这样细长裂隙得以保留，而孤立噪点仍被清除。
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
+            binary, connectivity=8
+        )
+        if num_labels > 1:
+            cleaned = np.zeros_like(binary)
+            for label in range(1, num_labels):
+                if stats[label, cv2.CC_STAT_AREA] >= 10:
+                    cleaned[labels == label] = 1
+            binary = cleaned
 
         # Skeletonize using skimage
         skeleton = skeletonize(binary > 0).astype(np.uint8) * 255
@@ -417,6 +427,57 @@ class CrackSeparator:
 
         return angle
 
+    @staticmethod
+    def _cluster_intersections(
+        intersections: List[Tuple[int, int]],
+        max_distance: int = 2,
+    ) -> Dict[Tuple[int, int], int]:
+        """将相邻的交叉点像素聚成同一个交叉点簇，返回 像素 -> 簇编号。"""
+        points = [(int(p[0]), int(p[1])) for p in intersections]
+        count = len(points)
+        parent = list(range(count))
+
+        def find(index: int) -> int:
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        for i in range(count):
+            for j in range(i + 1, count):
+                if (max(abs(points[i][0] - points[j][0]),
+                        abs(points[i][1] - points[j][1])) <= max_distance):
+                    root_i, root_j = find(i), find(j)
+                    if root_i != root_j:
+                        parent[root_j] = root_i
+
+        cluster_of: Dict[Tuple[int, int], int] = {}
+        root_to_id: Dict[int, int] = {}
+        for index, point in enumerate(points):
+            root = find(index)
+            cluster_of[point] = root_to_id.setdefault(root, len(root_to_id))
+        return cluster_of
+
+    @staticmethod
+    def _cluster_id_for_point(
+        point: Tuple[int, int],
+        cluster_of: Dict[Tuple[int, int], int],
+        max_distance: int = 2,
+    ) -> Optional[int]:
+        """查询像素所属的交叉点簇；允许端点落在簇内像素的邻域上。"""
+        key = (int(point[0]), int(point[1]))
+        if key in cluster_of:
+            return cluster_of[key]
+
+        best_id: Optional[int] = None
+        best_distance = max_distance + 1
+        for other, cluster_id in cluster_of.items():
+            distance = max(abs(key[0] - other[0]), abs(key[1] - other[1]))
+            if distance < best_distance:
+                best_distance = distance
+                best_id = cluster_id
+        return best_id
+
     def _group_branches_to_cracks(
         self,
         branches: List[CrackBranch],
@@ -443,34 +504,101 @@ class CrackSeparator:
         separated_cracks = []
         used_branches = set()
 
-        # Group branches by their connected intersection points
-        intersection_to_branches: Dict[Tuple[int, int], List[int]] = {}
+        # 交叉点在骨架图上通常是一簇相邻像素（8 邻域 > 2 的像素会连成一小片）。
+        # 如果按精确坐标分组，同一次交叉会被拆成多个键，每个键下只有一条分支，
+        # 于是对向分支永远配不上，一次十字交叉被误输出成四条独立裂隙。
+        # 簇的直径与裂隙张开度同量级，因此聚类半径按交叉处局部半宽自适应确定：
+        # 固定半径在宽裂隙上仍会把同一个交叉点簇切断。
+        cluster_radius = 2
+        if intersections:
+            height, width = mask.shape[:2]
+            distance = ndimage.distance_transform_edt(mask > 0)
+            local = [
+                float(distance[int(y), int(x)])
+                for x, y in intersections
+                if 0 <= int(y) < height and 0 <= int(x) < width
+            ]
+            if local:
+                cluster_radius = max(2, min(12, int(math.ceil(max(local))) + 1))
+
+        cluster_of = self._cluster_intersections(intersections, max_distance=cluster_radius)
+
+        # 宽裂隙的交叉区在骨架化后常裂成两个点簇，中间由一条极短分支桥接。
+        # 若不合并，同一条裂隙的两半会分属不同簇而无法配对，一次交叉被输出成
+        # 四条裂隙。这里把桥接分支两端的簇合并，并把桥接分支本身标记为非裂隙。
+        bridge_limit = max(2 * cluster_radius + 2, 12)
+        bridge_branches = set()
+        cluster_merge: Dict[int, int] = {cid: cid for cid in set(cluster_of.values())}
+
+        def _find_cluster(cid: int) -> int:
+            while cluster_merge[cid] != cid:
+                cluster_merge[cid] = cluster_merge[cluster_merge[cid]]
+                cid = cluster_merge[cid]
+            return cid
+
+        for idx, branch in enumerate(branches):
+            cid_start = self._cluster_id_for_point(branch.start_point, cluster_of, cluster_radius)
+            cid_end = self._cluster_id_for_point(branch.end_point, cluster_of, cluster_radius)
+            if cid_start is None or cid_end is None:
+                continue
+            if len(branch.points) <= bridge_limit and cid_start != cid_end:
+                root_start, root_end = _find_cluster(cid_start), _find_cluster(cid_end)
+                if root_start != root_end:
+                    cluster_merge[root_end] = root_start
+                bridge_branches.add(idx)
+
+        # 重映射到合并后的簇编号，并剔除桥接分支
+        remapped: Dict[int, int] = {}
+        cluster_of = {
+            point: remapped.setdefault(_find_cluster(cid), len(remapped))
+            for point, cid in cluster_of.items()
+        }
+        for idx, branch in enumerate(branches):
+            cid_start = self._cluster_id_for_point(branch.start_point, cluster_of, cluster_radius)
+            cid_end = self._cluster_id_for_point(branch.end_point, cluster_of, cluster_radius)
+            if cid_start is not None and cid_start == cid_end and len(branch.points) <= bridge_limit:
+                bridge_branches.add(idx)
+
+        # Group branches by their connected intersection cluster
+        intersection_to_branches: Dict[int, List[int]] = {}
         for i, branch in enumerate(branches):
-            for endpoint in [branch.start_point, branch.end_point]:
-                if endpoint in intersections:
-                    if endpoint not in intersection_to_branches:
-                        intersection_to_branches[endpoint] = []
-                    intersection_to_branches[endpoint].append(i)
+            if i in bridge_branches:
+                continue
+            cluster_ids = {
+                cid for cid in (
+                    self._cluster_id_for_point(branch.start_point, cluster_of, cluster_radius),
+                    self._cluster_id_for_point(branch.end_point, cluster_of, cluster_radius),
+                ) if cid is not None
+            }
+            for cid in cluster_ids:
+                intersection_to_branches.setdefault(cid, []).append(i)
 
         # At each intersection, match branches by direction
         branch_pairs: Dict[int, int] = {}  # branch_idx -> paired_branch_idx
 
-        for intersection, branch_indices in intersection_to_branches.items():
+        for cluster_id, branch_indices in intersection_to_branches.items():
             if len(branch_indices) < 2:
                 continue
 
-            # Calculate direction from intersection to each branch
+            # Calculate direction from the intersection into each branch
             branch_dirs = []
             for bi in branch_indices:
                 branch = branches[bi]
-                # Direction from intersection into the branch
-                if branch.start_point == intersection:
-                    ref_point = branch.points[1] if len(branch.points) > 1 else branch.start_point
+                # 只用紧邻交叉点的 1 个像素估计方向会被结点处的骨架畸变带偏
+                # （实测 45° 分支被估成 -90°），导致对向分支判为不共线。
+                # 取 8 像素基线，方向估计才稳定。
+                step = min(8, len(branch.points) - 1)
+                if self._cluster_id_for_point(
+                    branch.end_point, cluster_of, cluster_radius
+                ) == cluster_id:
+                    anchor = branch.end_point
+                    ref_point = branch.points[-1 - step]
                 else:
-                    ref_point = branch.points[-2] if len(branch.points) > 1 else branch.end_point
+                    anchor = branch.start_point
+                    ref_point = branch.points[step]
 
-                dx = ref_point[0] - intersection[0]
-                dy = ref_point[1] - intersection[1]
+                dx = ref_point[0] - anchor[0]
+                dy = ref_point[1] - anchor[1]
                 angle = math.degrees(math.atan2(dy, dx))
                 branch_dirs.append(angle)
 
@@ -511,7 +639,7 @@ class CrackSeparator:
 
         # Build cracks from paired branches
         for i, branch in enumerate(branches):
-            if i in used_branches:
+            if i in used_branches or i in bridge_branches:
                 continue
 
             crack_points = list(branch.points)
@@ -531,21 +659,19 @@ class CrackSeparator:
 
                     if overlap > self.overlap_ratio_threshold:
                         method = SeparationMethod.COINCIDENCE_TRACKING
-                        # Merge: reverse paired branch and append
-                        reversed_points = list(reversed(paired_branch.points))
-                        # Remove duplicate junction point
-                        if crack_points[-1] == reversed_points[0]:
-                            crack_points.extend(reversed_points[1:])
-                        else:
-                            crack_points.extend(reversed_points)
                     else:
                         method = SeparationMethod.FRACTURE_TRACKING
-                        # For FTM, keep branches separate but connected at intersection
-                        reversed_points = list(reversed(paired_branch.points))
-                        if crack_points[-1] == reversed_points[0]:
-                            crack_points.extend(reversed_points[1:])
-                        else:
-                            crack_points.extend(reversed_points)
+
+                    # 两条分支都从交叉点出发、向各自的端点延伸。拼接后的骨架必须是
+                    # "端点A -> 交叉点 -> 端点B" 的一条连续折线；若按原顺序
+                    # "交叉点 -> 端点A -> 端点B -> 交叉点" 拼接，样条会来回折返，
+                    # 使迹长积分近似翻倍，同时单条裂隙掩膜也会跨过两端口画错。
+                    left = list(reversed(branch.points))       # 端点A -> 交叉点
+                    right = list(paired_branch.points)          # 交叉点 -> 端点B
+                    if left and right and left[-1] == right[0]:
+                        crack_points = left + right[1:]
+                    else:
+                        crack_points = left + right
 
                     used_branches.add(paired_idx)
             else:
@@ -584,7 +710,16 @@ class CrackSeparator:
         return len(intersection) / len(union)
 
     def _create_crack_mask(self, points: List[Tuple[int, int]], original_mask: np.ndarray) -> np.ndarray:
-        """Create a binary mask for an individual crack from its skeleton points."""
+        """
+        Create a binary mask for an individual crack from its skeleton points.
+
+        The dilation radius is derived from the local half-width of the original
+        mask along the skeleton instead of a fixed 5x5 kernel. A fixed kernel
+        caps every crack at roughly 5 px, so any wider crack was silently
+        truncated and its opening width underestimated -- at the default
+        ``0.1 mm/px`` that is a 0.5 mm ceiling, i.e. below the system's own
+        severity thresholds.
+        """
         h, w = original_mask.shape
         crack_mask = np.zeros((h, w), dtype=np.uint8)
 
@@ -592,8 +727,16 @@ class CrackSeparator:
         for i in range(len(points) - 1):
             cv2.line(crack_mask, points[i], points[i + 1], 255, 1)
 
-        # Dilate to cover the original crack width
-        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        if points:
+            distance = ndimage.distance_transform_edt(original_mask > 0)
+            xs = np.clip(np.asarray([p[0] for p in points], dtype=np.int32), 0, w - 1)
+            ys = np.clip(np.asarray([p[1] for p in points], dtype=np.int32), 0, h - 1)
+            half_width = float(np.percentile(distance[ys, xs], 95))
+            radius = max(2, min(int(math.ceil(half_width)) + 1, 32))
+        else:
+            radius = 2
+
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
         crack_mask = cv2.dilate(crack_mask, kernel, iterations=1)
 
         # Intersect with original mask to get actual crack region
@@ -629,34 +772,56 @@ class CrackSeparator:
         return crack
 
     def _order_skeleton_points(self, points: List[Tuple[int, int]]) -> List[Tuple[int, int]]:
-        """Order skeleton points into a continuous path."""
+        """
+        Order skeleton points into one continuous path.
+
+        Uses a BFS longest-path walk instead of a one-directional greedy walk.
+        The previous greedy version started from an arbitrary point -- for a
+        curved crack that point is the apex, i.e. an *interior* point of the
+        skeleton -- so it walked one half of the curve and stopped at the tip,
+        silently discarding the other half and halving the measured arc length.
+
+        Here we start from a true endpoint (a skeleton pixel with exactly one
+        8-neighbour), run BFS to the farthest node, and reconstruct the shortest
+        path between them. That path is the main skeleton chain; short spurs are
+        dropped, which is what the downstream length integral wants.
+        """
         if len(points) <= 2:
-            return points
+            return list(points)
 
-        points_set = set(points)
-        ordered = [points[0]]
-        visited = {points[0]}
+        offsets = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+        points_set = {(int(p[0]), int(p[1])) for p in points}
 
-        current = points[0]
-        while True:
-            found_next = False
-            for dy in [-1, 0, 1]:
-                for dx in [-1, 0, 1]:
-                    if dx == 0 and dy == 0:
-                        continue
-                    neighbor = (current[0] + dx, current[1] + dy)
-                    if neighbor in points_set and neighbor not in visited:
-                        ordered.append(neighbor)
-                        visited.add(neighbor)
-                        current = neighbor
-                        found_next = True
-                        break
-                if found_next:
-                    break
-            if not found_next:
-                break
+        def neighbours(node: Tuple[int, int]):
+            x, y = node
+            return [(x + dx, y + dy) for dx, dy in offsets if (x + dx, y + dy) in points_set]
 
-        return ordered
+        adjacent = {node: neighbours(node) for node in points_set}
+        endpoints = [node for node in points_set if len(adjacent[node]) == 1]
+        start = endpoints[0] if endpoints else next(iter(points_set))
+
+        parent: Dict[Tuple[int, int], Optional[Tuple[int, int]]] = {start: None}
+        depth: Dict[Tuple[int, int], int] = {start: 0}
+        queue = deque([start])
+        farthest = start
+
+        while queue:
+            current = queue.popleft()
+            if depth[current] > depth[farthest]:
+                farthest = current
+            for nb in adjacent[current]:
+                if nb not in parent:
+                    parent[nb] = current
+                    depth[nb] = depth[current] + 1
+                    queue.append(nb)
+
+        path: List[Tuple[int, int]] = []
+        node: Optional[Tuple[int, int]] = farthest
+        while node is not None:
+            path.append(node)
+            node = parent[node]
+        path.reverse()
+        return path
 
     def _calculate_geometric_features(self, crack: SeparatedCrack, mask: np.ndarray):
         """
